@@ -55,7 +55,13 @@ table.iso{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
 .ov{position:absolute;left:8px;bottom:6px;font-size:13px;color:#e9eef1;background:rgba(4,7,10,.7);padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap}
 .vs{display:flex;gap:10px;align-items:center;padding:4px 12px 10px;font-size:13px;color:#9fb0ba}
 .vs input{accent-color:#4cc6d1}
-.info{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px}
+.info{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px}
+.g3fig{cursor:grab}.g3fig:active{cursor:grabbing}
+.g3c{flex-wrap:wrap;gap:6px 10px}
+.g3seg{display:flex;flex-wrap:wrap;gap:4px}
+.g3seg button{min-height:32px;padding:2px 8px;font-size:13px;background:#0e151b;color:#cfd9df;border:1px solid #2a3640;border-radius:5px}
+.g3seg button[aria-pressed=true]{background:#4cc6d1;color:#04070a;border-color:#4cc6d1}
+.g3c label{display:flex;gap:6px;align-items:center;min-height:32px}
 .info dl{display:grid;grid-template-columns:auto auto;gap:4px 14px;margin:0 0 12px}
 .info dt{color:var(--mut)}.info dd{margin:0;text-align:right;font-weight:500;white-space:nowrap}
 .leg{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 12px}
@@ -170,14 +176,19 @@ a{color:var(--acc)}
     <div class="view" data-k="tra"><div class="vh"><b>Transverse (x–y)</b><span class="sl"></span></div><div class="fig"><canvas></canvas><div class="ov"></div></div><div class="vs">z<input type="range" aria-label="Transverse slice z"></div></div>
     <div class="view" data-k="sag"><div class="vh"><b>Sagittal (y–z)</b><span class="sl"></span></div><div class="fig"><canvas></canvas><div class="ov"></div></div><div class="vs">x<input type="range" aria-label="Sagittal slice x"></div></div>
     <div class="view" data-k="cor"><div class="vh"><b>Coronal (x–z)</b><span class="sl"></span></div><div class="fig"><canvas></canvas><div class="ov"></div></div><div class="vs">y<input type="range" aria-label="Coronal slice y"></div></div>
+    <div class="view" id="v3d"><div class="vh"><b>3D geometry</b><span class="small" style="color:#9fb0ba">drag to rotate · wheel to zoom</span></div>
+      <div class="fig g3fig"><canvas id="g3"></canvas></div>
+      <div class="vs g3c">
+        <div class="g3seg" role="group" aria-label="Rotation axis"><button data-m="free" aria-pressed="true">Free</button><button data-m="0">About x</button><button data-m="1">About y</button><button data-m="2">About z</button></div>
+        <div class="g3seg" role="group" aria-label="Preset views"><button data-v="tra">Axial</button><button data-v="sag">Sagittal</button><button data-v="cor">Coronal</button><button data-v="iso">Oblique</button></div>
+        <label><input type="checkbox" id="g3pl"> Slice planes</label>
+      </div>
+    </div>
     <div class="info">
-      <h2>Readout</h2>
-      <dl id="rd"></dl>
-      <h2>Cursor</h2>
-      <dl id="cur"><dt>Point</dt><dd>move over a plane</dd></dl>
-      <h2>Isodose legend</h2>
-      <ul class="leg" id="leg"></ul>
-      <p class="small" style="margin:12px 0 0">Channels run parallel to z; source tip toward +z. Each channel carries the same dwell train, centred on z = 0. The Rx point sits at (x, y, 0), level with the centre of the trains.</p>
+      <div><h2>Readout</h2><dl id="rd"></dl></div>
+      <div><h2>Cursor</h2><dl id="cur"><dt>Point</dt><dd>move over a plane</dd></dl>
+        <p class="small" style="margin:12px 0 0">Channels run parallel to z; source tip toward +z. Each channel carries the same dwell train, centred on z = 0. The Rx point sits at (x, y, 0), level with the centre of the trains.</p></div>
+      <div><h2>Isodose legend</h2><ul class="leg" id="leg"></ul></div>
     </div>
   </section>
   <div class="right">
@@ -331,7 +342,7 @@ function kq(rho,dz){
 
 /* ---------- state ---------- */
 const PRI=[100,50,200,150,75,25,300,125,90,10,400,30,80,20];
-const DEF={n:1,step:5,nch:1,lay:'row',chs:10,sk:40820,days:0,mode:'rx',rx:6,refx:10,refy:0,tman:60,nl:6,pal:'spectrum',lw:1.5,wash:true,washA:0.3,fov:30,P:{x:0,y:0,z:0},levels:null,dvhM:5,dvhMax:300,dvhX:'pct',dvhY:'cc',dvhBox:true,dvhLock:false,dvhLockBox:null,islMax:300};
+const DEF={n:1,step:5,nch:1,lay:'row',chs:10,sk:40820,days:0,mode:'rx',rx:6,refx:10,refy:0,tman:60,nl:6,pal:'spectrum',lw:1.5,wash:true,washA:0.3,fov:30,P:{x:0,y:0,z:0},levels:null,dvhM:5,dvhMax:300,dvhX:'pct',dvhY:'cc',dvhBox:true,dvhLock:false,dvhLockBox:null,islMax:300,g3pl:true};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const s=JSON.parse(localStorage.getItem('ir192-iso-v1')); if(s&&typeof s==='object'){S=Object.assign(S,s); if(s.refd!=null&&s.refx==null) S.refx=s.refd; delete S.refd;}}catch(e){}
 function save(){try{localStorage.setItem('ir192-iso-v1',JSON.stringify(S));}catch(e){}}
@@ -362,7 +373,7 @@ if(!Array.isArray(S.levels)||!S.levels.length){S.levels=[]; setCount(S.nl);}
 /* ---------- views ---------- */
 const NG=241, KINDS=['tra','sag','cor'];
 const V={};
-document.querySelectorAll('.view').forEach(el=>{
+document.querySelectorAll('.view[data-k]').forEach(el=>{
   const k=el.dataset.k;
   V[k]={el,k,cv:el.querySelector('canvas'),ov:el.querySelector('.ov'),sl:el.querySelector('.sl'),rg:el.querySelector('.vs input'),off:document.createElement('canvas'),D:null,segs:[]};
   V[k].off.width=V[k].off.height=NG;
@@ -518,7 +529,7 @@ function isoTable(){
 let pend=false;
 function refresh(full=true){
   if(pend) return; pend=true;
-  setTimeout(()=>{pend=false; compute(); drawAll(); updateText(); save(); schedDVH(); dvhRender(); schedIsl(); islRender();},0);
+  setTimeout(()=>{pend=false; compute(); drawAll(); updateText(); save(); schedDVH(); dvhRender(); schedIsl(); islRender(); g3Draw();},0);
 }
 function syncInputs(){
   $('n').value=$('nR').value=S.n; $('step').value=$('stepR').value=S.step;
@@ -711,7 +722,7 @@ for(const id of ['cdvh','ddvh']){
 }
 $('dvhM').addEventListener('change',e=>{const x=parseFloat(e.target.value); if(isFinite(x)) S.dvhM=Math.max(1,Math.min(30,x)); syncInputs(); refresh();});
 $('dvhMax').addEventListener('change',e=>{S.dvhMax=+e.target.value; dvhBin(); dvhRender(); save();});
-$('dvhBox').addEventListener('change',e=>{S.dvhBox=e.target.checked; drawAll(); save();});
+$('dvhBox').addEventListener('change',e=>{S.dvhBox=e.target.checked; drawAll(); g3Draw(); save();});
 $('dvhLock').addEventListener('change',e=>{S.dvhLock=false; S.dvhLockBox=e.target.checked?boxMM():null; S.dvhLock=e.target.checked; refresh();});
 $('refSet').onclick=()=>{if(!DV.d) return;
   if(!S.dvhLock){S.dvhLockBox=DV.box; S.dvhLock=true; $('dvhLock').checked=true;}
@@ -839,7 +850,79 @@ function islRender(){
   new ResizeObserver(()=>islRender()).observe(svg);
 }
 
-syncInputs(); compute(); drawAll(); updateText(); charts(); schedDVH(); schedIsl();
+/* ---------- 3D geometry view ---------- */
+// Orthographic view of channels, dwells, Rx point, slice planes and DVH box. R maps world (x,y,z mm) to view
+// coordinates (right, up, toward viewer). Free drag rotates about the screen axes; "About x/y/z" rotates about that world axis.
+const G3={R:null,zoom:1,mode:'free',drag:null};
+const mmul=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+const rotM=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a); return ax===0?[[1,0,0],[0,c,-s],[0,s,c]]:ax===1?[[c,0,s],[0,1,0],[-s,0,c]]:[[c,-s,0],[s,c,0],[0,0,1]];};
+const VIEWS={tra:[[1,0,0],[0,1,0],[0,0,1]], sag:[[0,1,0],[0,0,1],[1,0,0]], cor:[[1,0,0],[0,0,1],[0,-1,0]]};
+VIEWS.iso=mmul(rotM(0,0.42),mmul(rotM(1,-0.65),VIEWS.cor));
+G3.R=VIEWS.iso;
+function g3Draw(){
+  const cv=$('g3'), W=cv.clientWidth; if(!W||!CH.length) return;
+  const dpr=window.devicePixelRatio||1; if(cv.width!==Math.round(W*dpr)) cv.width=cv.height=Math.round(W*dpr);
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.fillStyle='#04070a'; c.fillRect(0,0,W,W);
+  const R=G3.R, ib=implantBox(12), rb=Math.max(20,Math.hypot(ib.x1-ib.x0,ib.y1-ib.y0,ib.z1-ib.z0)/2+8);
+  const sc=G3.zoom*0.47*W/rb, cx=W/2, cy=W/2;
+  const pv=p=>[R[0][0]*p[0]+R[0][1]*p[1]+R[0][2]*p[2], R[1][0]*p[0]+R[1][1]*p[1]+R[1][2]*p[2], R[2][0]*p[0]+R[2][1]*p[1]+R[2][2]*p[2]];
+  const sp=p=>{const v=pv(p); return [cx+v[0]*sc, cy-v[1]*sc, v[2]];};
+  const line=(a,b)=>{const A=sp(a),B=sp(b); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();};
+  const P=S.P, F=S.fov;
+  // slice planes through the crosshair
+  if(S.g3pl){
+    const quads=[['#ff8f8f',[[-F,-F,P.z],[F,-F,P.z],[F,F,P.z],[-F,F,P.z]]],['#8fd18f',[[P.x,-F,-F],[P.x,F,-F],[P.x,F,F],[P.x,-F,F]]],['#8fb4ff',[[-F,P.y,-F],[F,P.y,-F],[F,P.y,F],[-F,P.y,F]]]];
+    for(const [col,q] of quads){const pts=q.map(sp); c.beginPath(); pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])); c.closePath();
+      c.globalAlpha=.07; c.fillStyle=col; c.fill(); c.globalAlpha=.45; c.strokeStyle=col; c.lineWidth=1; c.stroke(); c.globalAlpha=1;}
+  }
+  // world axes through the origin
+  c.lineWidth=1; c.font='12px "IBM Plex Sans",system-ui,sans-serif';
+  [['x',[1,0,0],'#ff8f8f'],['y',[0,1,0],'#8fd18f'],['z (tip)',[0,0,1],'#8fb4ff']].forEach(([n,a,col])=>{
+    c.strokeStyle=col; c.globalAlpha=.35; c.setLineDash([3,4]); line(a.map(v=>-v*rb),a.map(v=>v*rb)); c.setLineDash([]); c.globalAlpha=.8;
+    const e=sp(a.map(v=>v*rb)); c.fillStyle=col; c.fillText(n,e[0]+4,e[1]-4); c.globalAlpha=1;});
+  // DVH box
+  if(S.dvhBox){const b=boxMM(), X=[b.x0,b.x1], Y=[b.y0,b.y1], Z=[b.z0,b.z1];
+    c.strokeStyle='#62f2ff'; c.globalAlpha=.6; c.setLineDash([6,4]); c.lineWidth=1.2;
+    for(const i of [0,1]) for(const j of [0,1]){line([X[0],Y[i],Z[j]],[X[1],Y[i],Z[j]]); line([X[i],Y[0],Z[j]],[X[i],Y[1],Z[j]]); line([X[i],Y[j],Z[0]],[X[i],Y[j],Z[1]]);}
+    c.setLineDash([]); c.globalAlpha=1;}
+  // catheters: closed tip 4 mm beyond the distal dwell, running out past the proximal end
+  const zt=zs[zs.length-1]*10+L*5+4, zb=Math.min(zs[0]*10-L*5-15,-rb*.9);
+  CH.forEach((ch,i)=>{c.strokeStyle='rgba(200,214,224,.55)'; c.lineWidth=Math.max(2,1.7*sc); c.lineCap='round'; line([ch[0],ch[1],zb],[ch[0],ch[1],zt]);
+    c.lineCap='butt'; if(CH.length>1){const t=sp([ch[0],ch[1],zt+3]); c.fillStyle='#dfe6ea'; c.fillText(i+1,t[0]+4,t[1]);}});
+  // dwell positions (3.6 mm active length), back to front
+  const dw=[]; for(const ch of CH) for(const q of zs) dw.push([ch[0],ch[1],q*10]);
+  const dep=dw.map(p=>pv(p)[2]), dmin=Math.min(...dep), dmax=Math.max(...dep);
+  dw.map((p,i)=>[p,dep[i]]).sort((a,b)=>a[1]-b[1]).forEach(([p,d])=>{
+    const t=dmax>dmin?(d-dmin)/(dmax-dmin):1, A=sp([p[0],p[1],p[2]-L*5]), B=sp([p[0],p[1],p[2]+L*5]);
+    c.strokeStyle='rgba(255,'+Math.round(200+40*t)+','+Math.round(90+80*t)+','+(0.55+0.45*t)+')'; c.lineWidth=Math.max(3.5,0.9*sc); c.lineCap='round';
+    c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke(); c.lineCap='butt';});
+  // Rx point and crosshair point
+  const rp=sp([S.refx,S.refy,0]); c.strokeStyle='#4cc6d1'; c.lineWidth=1.8; c.beginPath(); c.moveTo(rp[0],rp[1]-6); c.lineTo(rp[0]+6,rp[1]); c.lineTo(rp[0],rp[1]+6); c.lineTo(rp[0]-6,rp[1]); c.closePath(); c.stroke();
+  c.fillStyle='#4cc6d1'; c.fillText('Rx',rp[0]+8,rp[1]+4);
+  if(S.g3pl){const cp=sp([P.x,P.y,P.z]); c.fillStyle='#ffffff'; c.beginPath(); c.arc(cp[0],cp[1],2.5,0,7); c.fill();}
+  // orientation triad
+  const o=[30,W-30]; [['x',0,'#ff8f8f'],['y',1,'#8fd18f'],['z',2,'#8fb4ff']].forEach(([n,k,col])=>{const v=[R[0][k],R[1][k]];
+    c.strokeStyle=col; c.lineWidth=2; c.beginPath(); c.moveTo(o[0],o[1]); c.lineTo(o[0]+v[0]*20,o[1]-v[1]*20); c.stroke(); c.fillStyle=col; c.fillText(n,o[0]+v[0]*26-3,o[1]-v[1]*26+4);});
+  c.fillStyle='rgba(215,226,233,.7)'; c.textAlign='right';
+  c.fillText(CH.length+' × '+zs.length+' dwells'+(G3.mode==='free'?'':' · rotating about '+'xyz'[+G3.mode]),W-8,W-10); c.textAlign='left';
+}
+{
+  const cv=$('g3'), fig=cv.parentElement;
+  fig.addEventListener('pointerdown',e=>{G3.drag=[e.clientX,e.clientY]; fig.setPointerCapture(e.pointerId);});
+  fig.addEventListener('pointermove',e=>{if(!G3.drag) return; const dx=e.clientX-G3.drag[0], dy=e.clientY-G3.drag[1]; G3.drag=[e.clientX,e.clientY];
+    if(G3.mode==='free') G3.R=mmul(rotM(0,dy*0.01),mmul(rotM(1,dx*0.01),G3.R));
+    else G3.R=mmul(G3.R,rotM(+G3.mode,(dx-dy)*0.01));
+    g3Draw();});
+  const end=()=>{G3.drag=null;}; fig.addEventListener('pointerup',end); fig.addEventListener('pointercancel',end);
+  fig.addEventListener('wheel',e=>{e.preventDefault(); G3.zoom=Math.max(.3,Math.min(6,G3.zoom*Math.exp(-e.deltaY*0.0015))); g3Draw();},{passive:false});
+  fig.addEventListener('dblclick',()=>{G3.R=VIEWS.iso; G3.zoom=1; g3Draw();});
+  document.querySelectorAll('#v3d [data-m]').forEach(b=>b.onclick=()=>{G3.mode=b.dataset.m; document.querySelectorAll('#v3d [data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b)); g3Draw();});
+  document.querySelectorAll('#v3d [data-v]').forEach(b=>b.onclick=()=>{G3.R=VIEWS[b.dataset.v]; g3Draw();});
+  $('g3pl').checked=S.g3pl; $('g3pl').addEventListener('change',e=>{S.g3pl=e.target.checked; save(); g3Draw();});
+  new ResizeObserver(()=>g3Draw()).observe(cv);
+}
+
+syncInputs(); compute(); drawAll(); updateText(); charts(); schedDVH(); schedIsl(); g3Draw();
 }
 </script>
 </body>
