@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ir-192 Isodose Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* VOICE: clinical and exact, like a treatment planning workstation; calm chrome, numbers first.
+   IDEA: the three-up orthogonal review screen of a brachy TPS, with the isodose table as its legend.
+   PICTURE: three black viewports with live colour-banded dose and crisp isodose lines from Ir-192 dwells.
+   COLOUR and TYPE: white or deep graphite chrome, black viewports in both themes, one teal accent; IBM Plex Sans, tabular figures.
+   LAYOUT: controls column left, 2x2 view grid right (3 planes + readout), TG-43 data below; stacks under 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1114);--panel:light-dark(#f3f5f6,#161b20);--line:light-dark(#d6dce0,#2b333a);
+--ink:light-dark(#11161a,#e7ecef);--mut:light-dark(#56626c,#9aa6b0);--acc:light-dark(#0a6c76,#4cc6d1);--view:#04070a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding:clamp(20px,3vw,40px) max(3vw,16px)}
+header.band{padding-bottom:8px}
+h1{font-size:clamp(28px,4vw,36px);line-height:1.05;margin:0 0 6px;font-weight:600;text-wrap:balance}
+h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.lede{margin:0;color:var(--mut);max-width:70ch}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr) minmax(320px,420px);gap:16px;padding:12px max(2vw,16px) 24px;max-width:1900px}
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;align-items:center;margin:8px 0}
+.row label,.lab{font-size:14px;color:var(--mut)}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input[type=number],select{width:100%;min-height:38px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:28px}
+button{min-height:38px;padding:4px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
+button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.out{font-size:14px;color:var(--mut);margin:6px 0 0}
+.out b{color:var(--ink);font-weight:600}
+table.iso{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.iso th{font-weight:500;color:var(--mut);text-align:left;padding:2px 4px}
+.iso td{padding:3px 4px}
+.iso input[type=number]{min-height:34px;padding:2px 6px;text-align:right}
+.iso input[type=color]{width:38px;height:34px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
+.iso input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.iso .x{min-height:34px;padding:0 10px}
+.views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start;align-self:start}
+.view{background:var(--view);border-radius:10px;overflow:hidden;color:#dfe6ea;border:1px solid #1d252c}
+.vh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 12px 4px;font-size:14px}
+.vh b{font-weight:600;font-size:15px}
+.fig{position:relative;aspect-ratio:1/1;cursor:crosshair;touch-action:none}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;left:8px;bottom:6px;font-size:13px;color:#e9eef1;background:rgba(4,7,10,.7);padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap}
+.vs{display:flex;gap:10px;align-items:center;padding:4px 12px 10px;font-size:13px;color:#9fb0ba}
+.vs input{accent-color:#4cc6d1}
+.info{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px}
+.info dl{display:grid;grid-template-columns:auto auto;gap:4px 14px;margin:0 0 12px}
+.info dt{color:var(--mut)}.info dd{margin:0;text-align:right;font-weight:500;white-space:nowrap}
+.leg{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:4px 12px}
+.leg li{display:flex;gap:8px;align-items:center;white-space:nowrap}
+.sw{width:22px;height:4px;border-radius:2px;flex:none}
+.model{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;max-width:1500px;border-top:1px solid var(--line)}
+.eq{font-size:18px;padding:10px 0;overflow-x:auto;white-space:nowrap}
+.model p{max-width:68ch;margin:8px 0}
+.model table{border-collapse:collapse;font-size:14px;margin:8px 0}
+.model td{padding:3px 14px 3px 0;border-bottom:1px solid var(--line)}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.chart .fig{aspect-ratio:auto;height:260px;cursor:default}
+.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.small{font-size:13px;color:var(--mut)}
+.right{display:flex;flex-direction:column;gap:14px;align-self:start;min-width:0}
+.ivt{width:100%;border-collapse:collapse;font-size:14px}
+.ivt th{font-weight:500;color:var(--mut);text-align:right;padding:3px 6px;border-bottom:1px solid var(--line)}
+.ivt td{text-align:right;padding:3px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ivt th:first-child,.ivt td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.ivt th .small{font-weight:400}
+.ivt .sw{display:inline-block;margin-right:8px;vertical-align:middle}
+.dvhp{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;align-self:start}
+.dvhp p{margin:0}
+.dvhCtl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end}
+.dvhCtl label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+.dvhCtl label.chk{flex-direction:row;align-items:center;gap:8px;min-height:32px}
+.dvhCtl .chk input{width:20px;height:20px;accent-color:var(--acc)}
+.dvhCtl input[type=number]{width:80px}.dvhCtl select{width:auto}
+.dvhp .seg button{font-size:14px;min-height:36px;padding:2px 10px}
+.dvhCharts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.dvhCharts .fig{aspect-ratio:auto;height:240px;cursor:crosshair;touch-action:none}
+.met{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:0}
+.met div{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.met dt{font-size:13px;color:var(--mut)}.met dd{margin:0;font-size:17px;font-weight:600;white-space:nowrap}
+.met dd span{font-size:13px;font-weight:400;color:var(--mut);margin-left:6px}
+.met dd small{display:block;font-size:13px;font-weight:400;color:var(--mut)}
+.lk{display:inline-block;width:20px;height:0;border-top:2px solid var(--acc);vertical-align:middle;margin-right:6px}
+.lk.r{border-top:2px dashed #c0567c}
+a{color:var(--acc)}
+@media(min-width:2000px){.app{grid-template-columns:300px minmax(0,1fr) minmax(700px,900px)}.right{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+@media(max-width:1350px){.app{grid-template-columns:300px minmax(0,1fr);grid-template-rows:auto 1fr}aside{grid-row:span 2}.right{grid-column:2}}
+@media(max-width:1100px){.app{grid-template-columns:280px minmax(0,1fr)}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}aside{grid-row:auto}.app{grid-template-rows:none}.right{grid-column:auto}.model{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.views,.charts{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>Ir-192 HDR isodose viewer</h1>
+  <p class="lede">TG-43 line-source dose around a microSelectron-v2 source, shown in three orthogonal planes. Click or drag in any plane to move the crosshair; the other two planes follow.</p>
+</header>
+
+<main class="app">
+  <aside>
+    <section class="card">
+      <h2>Source and dwell positions</h2>
+      <div class="seg" id="presets">
+        <button data-p="1,5">1 dwell</button><button data-p="5,5">5 × 5 mm</button><button data-p="10,5">10 × 5 mm</button><button data-p="20,2.5">20 × 2.5 mm</button>
+      </div>
+      <div class="row"><label for="n">Number of dwell positions</label><input type="number" id="n" min="1" max="40" step="1"></div>
+      <input type="range" id="nR" min="1" max="40" step="1" aria-label="Number of dwell positions">
+      <div class="row"><label for="step">Spacing between dwells (mm)</label><input type="number" id="step" min="0.5" max="20" step="0.5"></div>
+      <input type="range" id="stepR" min="0.5" max="20" step="0.5" aria-label="Spacing between dwells">
+      <div class="row"><label for="nch">Parallel channels</label><input type="number" id="nch" min="1" max="9" step="1"></div>
+      <input type="range" id="nchR" min="1" max="9" step="1" aria-label="Parallel channels">
+      <div class="row"><label for="lay">Channel layout</label>
+        <select id="lay"><option value="row">Row along x</option><option value="grid">Square grid</option><option value="ring">Ring</option></select></div>
+      <div class="row"><label for="chs">Spacing between channels (mm)</label><input type="number" id="chs" min="2" max="40" step="0.5"></div>
+      <div class="row"><label for="sk">Air-kerma strength at calibration (U)</label><input type="number" id="sk" min="100" max="80000" step="10"></div>
+      <div class="row"><label for="days">Days since calibration</label><input type="number" id="days" min="0" max="180" step="1"></div>
+      <p class="out" id="srcOut"></p>
+    </section>
+
+    <section class="card">
+      <h2>Dose</h2>
+      <div class="seg" role="group" aria-label="Dwell time mode">
+        <button id="mRx" aria-pressed="true">Normalize to Rx point</button><button id="mMan" aria-pressed="false">Set dwell time</button>
+      </div>
+      <div class="row"><label for="rx">Prescription, 100% (Gy)</label><input type="number" id="rx" min="0.1" max="50" step="0.1"></div>
+      <div class="row"><label for="refx">Rx point x (mm)</label><input type="number" id="refx" min="-100" max="100" step="0.5"></div>
+      <div class="row"><label for="refy">Rx point y (mm)</label><input type="number" id="refy" min="-100" max="100" step="0.5"></div>
+      <div class="seg"><button id="refOut">Rx point 10 mm outside the implant (+x)</button></div>
+      <div class="row" id="tRow"><label for="tman">Dwell time per position (s)</label><input type="number" id="tman" min="0.1" max="3000" step="0.1"></div>
+      <p class="out" id="doseOut"></p>
+    </section>
+
+    <section class="card">
+      <h2>Isodose lines</h2>
+      <div class="row"><label for="nl">Number of lines</label><input type="number" id="nl" min="1" max="14" step="1"></div>
+      <div class="row"><label for="pal">Colour scheme</label>
+        <select id="pal"><option value="spectrum">Spectrum</option><option value="clinical">Clinical</option><option value="heat">Heat</option><option value="mono">Single colour</option><option value="custom">Custom</option></select></div>
+      <table class="iso">
+        <thead><tr><th>On</th><th>Colour</th><th>% Rx</th><th>Gy</th><th></th></tr></thead>
+        <tbody id="isoBody"></tbody>
+      </table>
+      <div class="seg" style="margin-top:8px"><button id="addL">Add line</button><button id="sortL">Sort</button></div>
+      <div class="row"><label for="lw">Line width (px)</label><input type="number" id="lw" min="0.5" max="5" step="0.5"></div>
+      <div class="row"><label for="wash">Colour wash between lines</label><input type="checkbox" id="wash" style="width:22px;height:22px;justify-self:end;accent-color:var(--acc)"></div>
+      <input type="range" id="washA" min="0" max="0.8" step="0.05" aria-label="Colour wash opacity">
+    </section>
+
+    <section class="card">
+      <h2>View</h2>
+      <div class="row"><label for="fov">Field of view, half-width (mm)</label>
+        <select id="fov"><option>20</option><option>30</option><option>40</option><option>50</option><option>60</option><option>80</option><option>100</option></select></div>
+      <div class="seg"><button id="toO">Crosshair to origin</button><button id="toRef">Crosshair to Rx point</button></div>
+    </section>
+  </aside>
+
+  <section class="views" id="views">
+    <div class="view" data-k="tra"><div class="vh"><b>Transverse (x–y)</b><span class="sl"></span></div><div class="fig"><canvas></canvas><div class="ov"></div></div><div class="vs">z<input type="range" aria-label="Transverse slice z"></div></div>
+    <div class="view" data-k="sag"><div class="vh"><b>Sagittal (y–z)</b><span class="sl"></span></div><div class="fig"><canvas></canvas><div class="ov"></div></div><div class="vs">x<input type="range" aria-label="Sagittal slice x"></div></div>
+    <div class="view" data-k="cor"><div class="vh"><b>Coronal (x–z)</b><span class="sl"></span></div><div class="fig"><canvas></canvas><div class="ov"></div></div><div class="vs">y<input type="range" aria-label="Coronal slice y"></div></div>
+    <div class="info">
+      <h2>Readout</h2>
+      <dl id="rd"></dl>
+      <h2>Cursor</h2>
+      <dl id="cur"><dt>Point</dt><dd>move over a plane</dd></dl>
+      <h2>Isodose legend</h2>
+      <ul class="leg" id="leg"></ul>
+      <p class="small" style="margin:12px 0 0">Channels run parallel to z; source tip toward +z. Each channel carries the same dwell train, centred on z = 0. The Rx point sits at (x, y, 0), level with the centre of the trains.</p>
+    </div>
+  </section>
+  <div class="right">
+  <section class="dvhp" id="dvh">
+    <h2>Dose–volume histogram</h2>
+    <div class="dvhCtl">
+      <label>Margin (mm)<input type="number" id="dvhM" min="1" max="30" step="1"></label>
+      <label>Dose axis to<select id="dvhMax"><option value="200">200% Rx</option><option value="300">300% Rx</option><option value="500">500% Rx</option><option value="1000">1000% Rx</option></select></label>
+      <div class="seg" role="group" aria-label="Dose units"><button id="dxP">% Rx</button><button id="dxG">Gy</button></div>
+      <div class="seg" role="group" aria-label="Volume units"><button id="dyC">cc</button><button id="dyP">% vol</button></div>
+    </div>
+    <div class="dvhCtl">
+      <label class="chk"><input type="checkbox" id="dvhLock"> Lock the box</label>
+      <label class="chk"><input type="checkbox" id="dvhBox"> Outline it in the views</label>
+    </div>
+    <div class="seg"><button id="refSet">Keep as reference</button><button id="refClr">Clear reference</button></div>
+    <p class="small" id="dvhLeg"></p>
+    <div class="dvhCharts">
+      <div class="chart"><div class="lab">Cumulative DVH</div><div class="fig"><svg id="cdvh"></svg></div></div>
+      <div class="chart"><div class="lab">Differential DVH</div><div class="fig"><svg id="ddvh"></svg></div></div>
+    </div>
+    <p class="out" id="dvhq">Hover over either chart to read dose and volume.</p>
+    <dl class="met" id="met"></dl>
+    <p class="small" id="dvhNote"></p>
+  </section>
+  <section class="dvhp" id="isl">
+    <h2>Isodose bubbles</h2>
+    <p class="small">A bubble is one connected region at or above a given isodose level. It is solid, not hollow: it includes all the higher-dose volume inside it. At 100% one bubble usually wraps every dwell; as the level rises it pinches off into separate bubbles, ending with one bubble around each active dwell position.</p>
+    <div class="dvhCtl"><label>Upper isodose level<select id="islMax"><option value="300">300% Rx</option><option value="500">500% Rx</option><option value="1000">1000% Rx</option><option value="2000">2000% Rx</option></select></label></div>
+    <div class="dvhCharts"><div class="chart"><div class="fig"><svg id="islc"></svg></div></div></div>
+    <p class="small" id="islLeg"></p>
+    <p class="out" id="islq">Hover over the chart to read the bubble count at any level.</p>
+    <dl class="met" id="islm"></dl>
+    <h2 style="margin:6px 0 0">Bubble volumes</h2>
+    <p class="small">Volume of each separate bubble at the level shown, including all higher dose inside it. Statistics are across the N bubbles at that level; SD and CV use n − 1.</p>
+    <div class="scroll"><table class="ivt"><thead><tr id="islsH"></tr></thead><tbody id="islsB"></tbody></table></div>
+    <div class="seg"><button id="islCopy">Copy as CSV</button></div>
+    <table class="ivt"><thead><tr><th>Isodose range</th><th>Separate volumes</th></tr></thead><tbody id="islb"></tbody></table>
+    <p class="small" id="islNote"></p>
+  </section>
+  </div>
+</main>
+
+
+<section class="band model">
+  <div>
+    <h2>TG-43 line-source model</h2>
+    <div class="eq">Ḋ(r,θ) = S<sub>K</sub> · Λ · [G<sub>L</sub>(r,θ) / G<sub>L</sub>(r<sub>0</sub>,θ<sub>0</sub>)] · g<sub>L</sub>(r) · F(r,θ)</div>
+    <p>Each dwell position is a 3.6 mm line source on its channel axis. G<sub>L</sub> = β / (L r sin θ), with β the angle the active length subtends at the point. Dose from every dwell in every channel is summed; dwell times are uniform.</p>
+    <table>
+      <tr><td>Source</td><td>Nucletron microSelectron-v2 (mHDR-v2), Ir-192</td></tr>
+      <tr><td>Λ</td><td>1.109 cGy h⁻¹ U⁻¹</td></tr>
+      <tr><td>Active length L</td><td>0.36 cm</td></tr>
+      <tr><td>Reference point</td><td>r₀ = 1 cm, θ₀ = 90°</td></tr>
+      <tr><td>Half-life</td><td>73.83 days</td></tr>
+      <tr><td>g<sub>L</sub>(r)</td><td>36 radii, 0.2–20 cm</td></tr>
+      <tr><td>F(r,θ)</td><td>13 radii × 44 angles</td></tr>
+    </table>
+    <p class="small">Data: CLRP TG-43 Parameter Database v2 (2020), egs_brachy Monte Carlo, <a href="https://physics.carleton.ca/clrp/egs_brachy/seed_database/Ir192_HDR/microSelectron_v2">physics.carleton.ca/clrp</a>. Λ matches the AAPM/ESTRO HEBD consensus value. g<sub>L</sub> is held constant below 0.2 cm and extrapolated linearly beyond 20 cm. F is bilinear in r and θ, clamped outside 0.25–20 cm; at 0.25 cm, θ ≥ 170° is not tabulated and the 0.5 cm values are used. Plane doses use a precomputed single-source kernel on a 0.25 mm grid; the readouts are computed exactly. For teaching and checking only, not for clinical use.</p>
+  </div>
+  <div class="charts">
+    <div class="chart"><div class="lab">Radial dose function g<sub>L</sub>(r)</div><div class="fig"><svg id="cg"></svg></div></div>
+    <div class="chart"><div class="lab">Anisotropy function F(r,θ)</div><div class="fig"><svg id="cf"></svg></div></div>
+  </div>
+</section>
+
+<script>
+{
+const G_R=[0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.75,0.8,0.9,1,1.25,1.5,1.75,2,2.5,3,3.5,4,4.5,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
+const G_V=[0.9933,0.9944,0.9951,0.9960,0.9966,0.9972,0.9980,0.9982,0.9986,0.9994,1.0000,1.0015,1.0030,1.0044,1.0054,1.0072,1.0081,1.0082,1.0076,1.0061,1.0038,0.9969,0.9870,0.9742,0.9588,0.9410,0.9213,0.8996,0.8762,0.8515,0.8256,0.7988,0.7713,0.7433,0.7150,0.6865];
+const F_R=[0.25,0.5,0.75,1,2,3,4,5,7.5,10,12.5,15,20];
+const F_T=[0,1,2,3,5,7,10,12,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,165,170,175,177,178,179,180];
+const F_V=[
+[0.7753,0.6694,0.6411,0.6330,0.6385,0.6593,0.6825,0.7041,0.7442,0.7786,0.8009,0.8219,0.8482],
+[0.7748,0.6690,0.6410,0.6321,0.6421,0.6630,0.6848,0.7053,0.7481,0.7801,0.8046,0.8235,0.8491],
+[0.7744,0.6688,0.6412,0.6334,0.6490,0.6709,0.6930,0.7124,0.7538,0.7851,0.8087,0.8270,0.8513],
+[0.7742,0.6691,0.6444,0.6410,0.6586,0.6806,0.7018,0.7205,0.7603,0.7909,0.8138,0.8311,0.8549],
+[0.7741,0.6782,0.6640,0.6631,0.6814,0.7020,0.7215,0.7390,0.7753,0.8028,0.8237,0.8395,0.8612],
+[0.7747,0.6987,0.6886,0.6888,0.7062,0.7251,0.7427,0.7586,0.7914,0.8162,0.8352,0.8494,0.8691],
+[0.7931,0.7356,0.7285,0.7292,0.7443,0.7603,0.7750,0.7883,0.8159,0.8367,0.8526,0.8648,0.8812],
+[0.8126,0.7610,0.7547,0.7553,0.7685,0.7827,0.7957,0.8073,0.8316,0.8501,0.8641,0.8748,0.8891],
+[0.8426,0.7964,0.7910,0.7913,0.8018,0.8135,0.8242,0.8337,0.8537,0.8689,0.8803,0.8891,0.9008],
+[0.8842,0.8447,0.8401,0.8400,0.8473,0.8556,0.8632,0.8701,0.8843,0.8953,0.9035,0.9099,0.9181],
+[0.9139,0.8810,0.8771,0.8769,0.8820,0.8879,0.8934,0.8983,0.9086,0.9164,0.9224,0.9268,0.9324],
+[0.9347,0.9084,0.9054,0.9052,0.9089,0.9132,0.9171,0.9205,0.9280,0.9335,0.9379,0.9410,0.9449],
+[0.9500,0.9295,0.9273,0.9271,0.9297,0.9326,0.9355,0.9381,0.9434,0.9475,0.9504,0.9528,0.9554],
+[0.9615,0.9460,0.9443,0.9441,0.9461,0.9482,0.9503,0.9520,0.9559,0.9589,0.9611,0.9627,0.9645],
+[0.9705,0.9589,0.9577,0.9576,0.9592,0.9607,0.9621,0.9634,0.9661,0.9683,0.9699,0.9710,0.9722],
+[0.9780,0.9692,0.9686,0.9685,0.9697,0.9708,0.9718,0.9727,0.9747,0.9761,0.9772,0.9778,0.9787],
+[0.9840,0.9774,0.9770,0.9770,0.9780,0.9788,0.9795,0.9801,0.9815,0.9825,0.9832,0.9836,0.9842],
+[0.9886,0.9837,0.9838,0.9839,0.9847,0.9852,0.9856,0.9860,0.9869,0.9876,0.9881,0.9884,0.9887],
+[0.9923,0.9889,0.9889,0.9892,0.9899,0.9902,0.9905,0.9907,0.9913,0.9918,0.9921,0.9922,0.9925],
+[0.9953,0.9927,0.9931,0.9933,0.9938,0.9941,0.9943,0.9943,0.9947,0.9950,0.9951,0.9952,0.9954],
+[0.9974,0.9959,0.9960,0.9962,0.9968,0.9969,0.9969,0.9970,0.9971,0.9973,0.9974,0.9974,0.9975],
+[0.9989,0.9983,0.9982,0.9982,0.9986,0.9987,0.9987,0.9987,0.9989,0.9990,0.9990,0.9990,0.9990],
+[0.9997,0.9996,0.9997,0.9995,0.9996,0.9997,0.9998,0.9997,0.9997,0.9998,0.9998,0.9997,0.9999],
+[1,1,1,1,1,1,1,1,1,1,1,1,1],
+[0.9998,0.9996,0.9996,0.9995,0.9996,0.9996,0.9996,0.9996,0.9997,0.9998,0.9998,0.9997,0.9997],
+[0.9989,0.9983,0.9983,0.9982,0.9986,0.9987,0.9987,0.9988,0.9988,0.9989,0.9988,0.9989,0.9989],
+[0.9975,0.9961,0.9961,0.9962,0.9967,0.9968,0.9969,0.9970,0.9972,0.9973,0.9973,0.9972,0.9972],
+[0.9954,0.9929,0.9932,0.9934,0.9939,0.9941,0.9942,0.9942,0.9945,0.9947,0.9949,0.9948,0.9950],
+[0.9926,0.9891,0.9892,0.9894,0.9899,0.9902,0.9904,0.9906,0.9911,0.9915,0.9917,0.9919,0.9919],
+[0.9888,0.9839,0.9839,0.9840,0.9846,0.9850,0.9854,0.9857,0.9865,0.9872,0.9876,0.9878,0.9883],
+[0.9842,0.9776,0.9771,0.9769,0.9779,0.9786,0.9792,0.9797,0.9809,0.9819,0.9824,0.9830,0.9834],
+[0.9782,0.9694,0.9684,0.9683,0.9693,0.9703,0.9712,0.9720,0.9740,0.9754,0.9763,0.9769,0.9777],
+[0.9707,0.9590,0.9576,0.9574,0.9585,0.9599,0.9613,0.9626,0.9653,0.9673,0.9687,0.9697,0.9710],
+[0.9616,0.9458,0.9437,0.9433,0.9450,0.9470,0.9491,0.9508,0.9545,0.9575,0.9596,0.9612,0.9631],
+[0.9501,0.9288,0.9261,0.9256,0.9279,0.9309,0.9337,0.9362,0.9414,0.9455,0.9486,0.9507,0.9536],
+[0.9347,0.9069,0.9032,0.9029,0.9062,0.9103,0.9142,0.9177,0.9252,0.9309,0.9352,0.9385,0.9426],
+[0.9132,0.8779,0.8735,0.8731,0.8781,0.8840,0.8896,0.8945,0.9048,0.9128,0.9190,0.9235,0.9293],
+[0.8366,0.7864,0.7804,0.7808,0.7918,0.8040,0.8152,0.8252,0.8459,0.8617,0.8739,0.8829,0.8951],
+[0.7157,0.7157,0.7083,0.7094,0.7260,0.7434,0.7595,0.7737,0.8032,0.8253,0.8424,0.8555,0.8729],
+[0.6308,0.6308,0.6200,0.6218,0.6465,0.6707,0.6932,0.7128,0.7533,0.7841,0.8072,0.8250,0.8492],
+[0.6128,0.6128,0.5899,0.5904,0.6165,0.6431,0.6676,0.6893,0.7346,0.7685,0.7941,0.8138,0.8406],
+[0.6132,0.6132,0.5868,0.5815,0.6045,0.6305,0.6562,0.6785,0.7262,0.7618,0.7883,0.8090,0.8370],
+[0.6135,0.6135,0.5866,0.5798,0.5965,0.6208,0.6466,0.6700,0.7191,0.7555,0.7836,0.8045,0.8340],
+[0.6146,0.6146,0.5869,0.5810,0.5930,0.6167,0.6420,0.6649,0.7143,0.7494,0.7792,0.8007,0.8300]];
+
+/* ---------- TG-43 engine (cm, hours, cGy) ---------- */
+const L=0.36, LAM=1.109, HL=73.83, G0=2*Math.atan(L/2)/L;
+function gL(r){
+  const n=G_R.length;
+  if(r<=G_R[0]) return G_V[0];
+  if(r>=G_R[n-1]) return Math.max(0.05,G_V[n-1]+(G_V[n-1]-G_V[n-2])/(G_R[n-1]-G_R[n-2])*(r-G_R[n-1]));
+  let k=1; while(G_R[k]<r) k++;
+  const t=(r-G_R[k-1])/(G_R[k]-G_R[k-1]); return G_V[k-1]+t*(G_V[k]-G_V[k-1]);
+}
+function Fan(r,t){
+  r=Math.min(Math.max(r,F_R[0]),F_R[F_R.length-1]);
+  let a=0; while(a<F_R.length-2&&F_R[a+1]<r) a++;
+  let b=0; while(b<F_T.length-2&&F_T[b+1]<t) b++;
+  const ta=(r-F_R[a])/(F_R[a+1]-F_R[a]), tb=Math.min(1,Math.max(0,(t-F_T[b])/(F_T[b+1]-F_T[b])));
+  const f0=F_V[b][a]+(F_V[b][a+1]-F_V[b][a])*ta, f1=F_V[b+1][a]+(F_V[b+1][a+1]-F_V[b+1][a])*ta;
+  return f0+(f1-f0)*tb;
+}
+// dimensionless single-source kernel: dose rate / (S_K * Λ). rho = distance off axis, dz = along axis (+ = tip side)
+function kx(rho,dz){
+  rho=Math.max(rho,0.005);
+  const r=Math.hypot(rho,dz);
+  const beta=Math.atan((dz+L/2)/rho)-Math.atan((dz-L/2)/rho);
+  return beta/(L*rho)/G0*gL(r)*Fan(r,Math.atan2(rho,dz)*57.29577951);
+}
+const KS=0.025, KR=601, KZ=1201, KZH=15, K=new Float32Array(KR*KZ);
+for(let j=0;j<KZ;j++){const dz=j*KS-KZH; for(let i=0;i<KR;i++) K[j*KR+i]=kx(i*KS,dz);}
+function kq(rho,dz){
+  const a=rho/KS, b=(dz+KZH)/KS;
+  if(a>=KR-1||b<0||b>=KZ-1) return kx(rho,dz);
+  const i=a|0, j=b|0, ta=a-i, tb=b-j, o=j*KR+i;
+  return (K[o]+(K[o+1]-K[o])*ta)*(1-tb)+(K[o+KR]+(K[o+KR+1]-K[o+KR])*ta)*tb;
+}
+
+/* ---------- state ---------- */
+const PRI=[100,50,200,150,75,25,300,125,90,10,400,30,80,20];
+const DEF={n:1,step:5,nch:1,lay:'row',chs:10,sk:40820,days:0,mode:'rx',rx:6,refx:10,refy:0,tman:60,nl:6,pal:'spectrum',lw:1.5,wash:true,washA:0.3,fov:30,P:{x:0,y:0,z:0},levels:null,dvhM:5,dvhMax:300,dvhX:'pct',dvhY:'cc',dvhBox:true,dvhLock:false,dvhLockBox:null,islMax:300};
+let S=JSON.parse(JSON.stringify(DEF));
+try{const s=JSON.parse(localStorage.getItem('ir192-iso-v1')); if(s&&typeof s==='object'){S=Object.assign(S,s); if(s.refd!=null&&s.refx==null) S.refx=s.refd; delete S.refd;}}catch(e){}
+function save(){try{localStorage.setItem('ir192-iso-v1',JSON.stringify(S));}catch(e){}}
+
+const $=id=>document.getElementById(id);
+const hex=(h,s,l)=>{s/=100;l/=100;const f=n=>{const k=(n+h/30)%12,c=l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1));return Math.round(255*c).toString(16).padStart(2,'0');};return '#'+f(0)+f(8)+f(4);};
+const CLIN=['#ffffff','#ff3b3b','#ff9a1f','#ffe14d','#3ddc5a','#2fd3ff','#3b7bff','#a45cff','#ff5cc8','#9fa8b3','#7bffb0','#ffb3b3','#c9e265','#5ee0c0'];
+const HEAT=[[255,255,255],[255,225,77],[255,138,31],[232,38,31],[181,23,158],[110,60,220]];
+function palColor(p,i,k){
+  const t=k>1?i/(k-1):0;
+  if(p==='clinical') return CLIN[i%CLIN.length];
+  if(p==='mono') return '#ffe14d';
+  if(p==='heat'){const x=t*(HEAT.length-1),a=Math.floor(x),b=Math.min(a+1,HEAT.length-1),f=x-a;return '#'+[0,1,2].map(c=>Math.round(HEAT[a][c]+(HEAT[b][c]-HEAT[a][c])*f).toString(16).padStart(2,'0')).join('');}
+  return hex(t*265,95,58);
+}
+function sortLv(){S.levels.sort((a,b)=>b.pct-a.pct);}
+function recolor(){if(S.pal==='custom')return; sortLv(); const k=S.levels.length; S.levels.forEach((l,i)=>l.color=palColor(S.pal,i,k));}
+function setCount(k){
+  k=Math.max(1,Math.min(14,k|0)); sortLv();
+  while(S.levels.length>k) S.levels.pop();
+  for(const p of PRI){ if(S.levels.length>=k) break; if(!S.levels.some(l=>l.pct===p)) S.levels.push({pct:p,on:true,color:'#ffffff'}); }
+  while(S.levels.length<k) S.levels.push({pct:Math.max(1,Math.round(S.levels[S.levels.length-1].pct/2)),on:true,color:'#ffffff'});
+  sortLv(); if(S.pal==='custom') S.levels.forEach((l,i)=>{if(l.color==='#ffffff'&&l.fresh!==false) l.color=palColor('spectrum',i,S.levels.length);}); else recolor();
+  S.nl=S.levels.length;
+}
+if(!Array.isArray(S.levels)||!S.levels.length){S.levels=[]; setCount(S.nl);}
+
+/* ---------- views ---------- */
+const NG=241, KINDS=['tra','sag','cor'];
+const V={};
+document.querySelectorAll('.view').forEach(el=>{
+  const k=el.dataset.k;
+  V[k]={el,k,cv:el.querySelector('canvas'),ov:el.querySelector('.ov'),sl:el.querySelector('.sl'),rg:el.querySelector('.vs input'),off:document.createElement('canvas'),D:null,segs:[]};
+  V[k].off.width=V[k].off.height=NG;
+});
+const sliceAxis={tra:'z',sag:'x',cor:'y'};
+const uvAxes={tra:['x','y'],sag:['y','z'],cor:['x','z']};
+let zs=[], CH=[[0,0]], skNow=0, th=0, refRate=0, refDose=0, cK=0, refMin=99;
+
+function srcZ(){const a=[];for(let i=0;i<S.n;i++)a.push((i-(S.n-1)/2)*S.step/10);return a;}
+// channel centres in mm, centred on the origin
+function chans(){
+  const m=S.nch, s=S.chs, a=[];
+  if(S.lay==='grid'){const cols=Math.ceil(Math.sqrt(m)), rows=Math.ceil(m/cols);
+    for(let i=0;i<m;i++){const r=Math.floor(i/cols), c=i%cols, inRow=r===rows-1?m-r*cols:cols;
+      a.push([(c-(inRow-1)/2)*s,((rows-1)/2-r)*s]);}}
+  else if(S.lay==='ring'&&m>1){const R=s/(2*Math.sin(Math.PI/m));
+    for(let i=0;i<m;i++){const t=Math.PI/2-2*Math.PI*i/m; a.push([R*Math.cos(t),R*Math.sin(t)]);}}
+  else for(let i=0;i<m;i++) a.push([(i-(m-1)/2)*s,0]);
+  return a.map(p=>[+p[0].toFixed(3)||0,+p[1].toFixed(3)||0]);
+}
+function pointDose(xm,ym,zm){ // mm -> cGy
+  const z=zm/10; let s=0;
+  for(const c of CH){const rho=Math.hypot(xm-c[0],ym-c[1])/10; for(const q of zs) s+=kx(rho,z-q);}
+  return s*cK;
+}
+function plane(k){
+  const F=S.fov/10, res=2*F/(NG-1), out=new Float32Array(NG*NG), P=S.P, nz=zs.length;
+  const px=P.x/10, py=P.y/10, pz=P.z/10, ch=CH.map(c=>[c[0]/10,c[1]/10]), nc=ch.length;
+  for(let j=0;j<NG;j++){const v=-F+j*res;
+    for(let i=0;i<NG;i++){const u=-F+i*res; let s=0;
+      for(let c=0;c<nc;c++){const cx=ch[c][0], cy=ch[c][1]; let rho,z;
+        if(k==='tra'){rho=Math.hypot(u-cx,v-cy);z=pz;} else if(k==='sag'){rho=Math.hypot(px-cx,u-cy);z=v;} else {rho=Math.hypot(u-cx,py-cy);z=v;}
+        for(let q=0;q<nz;q++) s+=kq(rho,z-zs[q]);}
+      out[j*NG+i]=s*cK;}}
+  return out;
+}
+// marching squares; returns flat [i0,j0,i1,j1,...] in grid units
+function contour(d,lev){
+  const s=[], n=NG;
+  const ip=(a,b,va,vb)=>a+(b-a)*(lev-va)/(vb-va);
+  for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){
+    const v0=d[j*n+i],v1=d[j*n+i+1],v2=d[(j+1)*n+i+1],v3=d[(j+1)*n+i];
+    const c=(v0>=lev)|((v1>=lev)<<1)|((v2>=lev)<<2)|((v3>=lev)<<3);
+    if(c===0||c===15) continue;
+    const E=[[ip(i,i+1,v0,v1),j],[i+1,ip(j,j+1,v1,v2)],[ip(i+1,i,v2,v3),j+1],[i,ip(j+1,j,v3,v0)]];
+    const P=(a,b)=>s.push(E[a][0],E[a][1],E[b][0],E[b][1]);
+    const ctr=(v0+v1+v2+v3)/4>=lev;
+    switch(c){
+      case 1:case 14:P(3,0);break; case 2:case 13:P(0,1);break; case 3:case 12:P(3,1);break;
+      case 4:case 11:P(1,2);break; case 6:case 9:P(0,2);break; case 7:case 8:P(3,2);break;
+      case 5: if(ctr){P(0,1);P(2,3);}else{P(3,0);P(1,2);} break;
+      case 10: if(ctr){P(3,0);P(1,2);}else{P(0,1);P(2,3);} break;
+    }
+  }
+  return s;
+}
+const rgb=h=>[1,3,5].map(o=>parseInt(h.slice(o,o+2),16));
+function compute(){
+  zs=srcZ(); CH=chans(); skNow=S.sk*Math.pow(2,-S.days/HL);
+  let kr=0; refMin=99;
+  for(const c of CH){const d=Math.hypot(S.refx-c[0],S.refy-c[1]); refMin=Math.min(refMin,d); for(const q of zs) kr+=kx(d/10,-q);}
+  refRate=skNow*LAM*kr;
+  th = S.mode==='rx' ? S.rx*100/refRate : S.tman/3600;
+  refDose=refRate*th; cK=skNow*LAM*th;
+  sortLv();
+  const rx=S.rx*100, lv=S.levels.filter(l=>l.on);
+  for(const k of KINDS){
+    const v=V[k]; v.D=plane(k);
+    v.segs=lv.map(l=>({c:l.color,s:contour(v.D,l.pct/100*rx)}));
+    // colour wash image
+    const ctx=v.off.getContext('2d'), im=ctx.createImageData(NG,NG), cols=lv.map(l=>rgb(l.color)), a=Math.round(S.washA*255);
+    for(let r=0;r<NG;r++){const j=NG-1-r; for(let i=0;i<NG;i++){
+      const d=v.D[j*NG+i]/rx*100; let m=-1; for(let q=0;q<lv.length;q++){if(d>=lv[q].pct){m=q;break;}}
+      const o=(r*NG+i)*4; if(m>=0){im.data[o]=cols[m][0];im.data[o+1]=cols[m][1];im.data[o+2]=cols[m][2];im.data[o+3]=a;}}}
+    ctx.putImageData(im,0,0);
+  }
+}
+function draw(k){
+  const v=V[k], cv=v.cv, W=cv.clientWidth; if(!W) return;
+  const dpr=window.devicePixelRatio||1; if(cv.width!==Math.round(W*dpr)){cv.width=cv.height=Math.round(W*dpr);}
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+  const F=S.fov, mm=W/(2*F), X=u=>(u+F)*mm, Y=w=>(F-w)*mm, P=S.P;
+  c.fillStyle='#04070a'; c.fillRect(0,0,W,W);
+  if(S.wash&&S.washA>0){const h=W/(NG-1)/2; c.imageSmoothingEnabled=true; c.drawImage(v.off,-h,-h,W+2*h,W+2*h);}
+  // grid ticks every 10 mm
+  c.strokeStyle='rgba(160,180,195,.12)'; c.lineWidth=1; c.beginPath();
+  const st=F>60?20:10;
+  for(let t=-Math.floor(F/st)*st;t<=F;t+=st){c.moveTo(X(t)+.5,0);c.lineTo(X(t)+.5,W);c.moveTo(0,Y(t)+.5);c.lineTo(W,Y(t)+.5);}
+  c.stroke();
+  // isodose lines
+  const g=W/(NG-1); c.lineWidth=S.lw; c.lineCap='round'; c.lineJoin='round';
+  for(const L of v.segs){c.strokeStyle=L.c; c.beginPath(); const s=L.s;
+    for(let q=0;q<s.length;q+=4){c.moveTo(s[q]*g,W-s[q+1]*g);c.lineTo(s[q+2]*g,W-s[q+3]*g);} c.stroke();}
+  // catheter and dwells
+  const rc=0.85;
+  if(k==='tra'){
+    const on=zs.some(q=>Math.abs(P.z-q*10)<=L*5);
+    CH.forEach((ch,i)=>{c.beginPath(); c.arc(X(ch[0]),Y(ch[1]),Math.max(3,rc*mm),0,7); c.fillStyle=on?'#ffffff':'rgba(255,255,255,.15)'; c.fill(); c.strokeStyle='#cfd6dc'; c.lineWidth=1; c.stroke();
+      if(CH.length>1&&W>260){c.fillStyle='rgba(215,226,233,.8)'; c.font='12px "IBM Plex Sans",system-ui,sans-serif'; c.textAlign='left'; c.fillText(i+1,X(ch[0])+5,Y(ch[1])-5);}});
+  } else {
+    const ui=k==='sag'?1:0, oi=k==='sag'?0:1, po=k==='sag'?P.x:P.y;
+    const list=CH.map(ch=>({u:ch[ui],inP:Math.abs(ch[oi]-po)<=rc})).sort((a,b)=>a.inP-b.inP);
+    for(const ch of list){
+      c.fillStyle=ch.inP?'rgba(200,214,224,.22)':'rgba(200,214,224,.07)'; c.fillRect(X(ch.u-rc),0,Math.max(2,2*rc*mm),W);
+      for(const q of zs){const z=q*10, w=Math.max(3,0.65*mm), h=Math.max(3,L*10*mm);
+        c.fillStyle=ch.inP?'#ffffff':'rgba(255,255,255,.3)'; c.fillRect(X(ch.u)-w/2,Y(z)-h/2,w,h);}
+    }
+  }
+  // Rx point
+  const ex=S.refx, ey=S.refy, R={tra:[ex,ey,Math.abs(P.z)],sag:[ey,0,Math.abs(P.x-ex)],cor:[ex,0,Math.abs(P.y-ey)]}[k];
+  const inR=R[2]<0.5, rx=X(R[0]), ry=Y(R[1]);
+  if(inR||k!=='sag'){
+  c.strokeStyle=inR?'#4cc6d1':'rgba(76,198,209,.4)'; c.lineWidth=1.5; c.beginPath();
+  c.moveTo(rx,ry-6);c.lineTo(rx+6,ry);c.lineTo(rx,ry+6);c.lineTo(rx-6,ry);c.closePath(); c.stroke();}
+  // DVH calculation volume
+  if(S.dvhBox){const b=boxMM(), r={tra:Math.abs(P.z)<=1e9&&P.z>=b.z0&&P.z<=b.z1?[b.x0,b.x1,b.y0,b.y1]:null,
+      sag:P.x>=b.x0&&P.x<=b.x1?[b.y0,b.y1,b.z0,b.z1]:null, cor:P.y>=b.y0&&P.y<=b.y1?[b.x0,b.x1,b.z0,b.z1]:null}[k];
+    if(r){c.setLineDash([8,4]); c.strokeStyle='#62f2ff'; c.lineWidth=1.6; c.strokeRect(X(r[0]),Y(r[3]),(r[1]-r[0])*mm,(r[3]-r[2])*mm); c.setLineDash([]);}}
+  // crosshair
+  const [ua,va]=uvAxes[k], cx=X(P[ua]), cy=Y(P[va]);
+  c.setLineDash([4,4]); c.strokeStyle='rgba(255,255,255,.4)'; c.lineWidth=1; c.beginPath();
+  c.moveTo(cx+.5,0);c.lineTo(cx+.5,W);c.moveTo(0,cy+.5);c.lineTo(W,cy+.5); c.stroke(); c.setLineDash([]);
+  // labels
+  c.fillStyle='rgba(215,226,233,.7)'; c.font='12px "IBM Plex Sans",system-ui,sans-serif';
+  const lab=W>300, ls=F<=40?st:2*st;
+  if(lab){c.textAlign='center'; for(let t=-Math.floor(F/ls)*ls;t<=F;t+=ls){if(t!==0&&Math.abs(t)<F) c.fillText(t,X(t),W-24);}
+    c.textAlign='left'; for(let t=-Math.floor(F/ls)*ls;t<=F;t+=ls){if(t!==0&&Math.abs(t)<F) c.fillText(t,6,Y(t)+4);}}
+  c.textAlign='right'; c.fillText('+'+ua+' (mm)',W-8,Y(0)-6);
+  c.textAlign='left'; c.fillText('+'+va+(va==='z'?' tip':''),X(0)+8,16);
+  v.sl.textContent=sliceAxis[k]+' = '+P[sliceAxis[k]].toFixed(1)+' mm';
+}
+const drawAll=()=>KINDS.forEach(draw);
+
+/* ---------- UI binding ---------- */
+const fmtT=s=>s>=60?Math.floor(s/60)+' min '+(s%60).toFixed(1)+' s':s.toFixed(1)+' s';
+function updateText(){
+  const tPer=th*3600, rx=S.rx*100;
+  $('srcOut').innerHTML='S<sub>K</sub> now <b>'+Math.round(skNow).toLocaleString()+' U</b> · train length <b>'+((S.n-1)*S.step).toFixed(1)+' mm</b> · <b>'+S.nch+'</b> channel'+(S.nch>1?'s':'');
+  $('doseOut').innerHTML=S.mode==='rx'
+    ? 'Dwell time <b>'+tPer.toFixed(1)+' s</b> per position, total <b>'+fmtT(tPer*S.n*S.nch)+'</b>'
+    : 'Rx point receives <b>'+(refDose/100).toFixed(2)+' Gy</b> ('+(refDose/rx*100).toFixed(1)+'% Rx)';
+  if(refMin<2) $('doseOut').innerHTML+='<br><b>Rx point is '+refMin.toFixed(1)+' mm from a channel</b>; move it farther out for a meaningful normalization.';
+  const rows=[['Rx point dose',(refDose/100).toFixed(2)+' Gy'],['Rx point dose rate',(refRate/100).toFixed(1)+' Gy/h'],['Dwell time / position',tPer.toFixed(1)+' s'],['Total time',fmtT(tPer*S.n*S.nch)],['Dwell positions',S.n+(S.n>1?' @ '+S.step+' mm':'')+' per channel'],['Channels',S.nch+(S.nch>1?' · '+{row:'row',grid:'grid',ring:'ring'}[S.lay]+' @ '+S.chs+' mm':'')],['Rx point','('+S.refx+', '+S.refy+', 0) mm'],['S_K at treatment',Math.round(skNow).toLocaleString()+' U']];
+  $('rd').innerHTML=rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');
+  $('leg').innerHTML=S.levels.filter(l=>l.on).map(l=>'<li><span class="sw" style="background:'+l.color+'"></span>'+l.pct+'% · '+(l.pct/100*S.rx).toFixed(2)+' Gy</li>').join('');
+  $('tRow').style.opacity=S.mode==='man'?1:.45; $('tman').disabled=S.mode!=='man';
+  $('mRx').setAttribute('aria-pressed',S.mode==='rx'); $('mMan').setAttribute('aria-pressed',S.mode==='man');
+}
+function isoTable(){
+  $('isoBody').innerHTML=S.levels.map((l,i)=>'<tr data-i="'+i+'"><td><input type="checkbox" data-f="on" '+(l.on?'checked':'')+' aria-label="Show '+l.pct+'% line"></td><td><input type="color" data-f="color" value="'+l.color+'" aria-label="Colour"></td><td><input type="number" data-f="pct" min="1" max="2000" step="1" value="'+l.pct+'" aria-label="Percent of Rx"></td><td><input type="number" data-f="gy" min="0.01" step="0.01" value="'+(l.pct/100*S.rx).toFixed(2)+'" aria-label="Absolute dose Gy"></td><td><button class="x" data-f="del" aria-label="Remove line">×</button></td></tr>').join('');
+  $('nl').value=S.levels.length;
+}
+let pend=false;
+function refresh(full=true){
+  if(pend) return; pend=true;
+  setTimeout(()=>{pend=false; compute(); drawAll(); updateText(); save(); schedDVH(); dvhRender(); schedIsl(); islRender();},0);
+}
+function syncInputs(){
+  $('n').value=$('nR').value=S.n; $('step').value=$('stepR').value=S.step;
+  $('sk').value=S.sk; $('days').value=S.days; $('rx').value=S.rx; $('refx').value=S.refx; $('refy').value=S.refy; $('nch').value=$('nchR').value=S.nch; $('lay').value=S.lay; $('chs').value=S.chs; $('tman').value=S.tman;
+  $('pal').value=S.pal; $('lw').value=S.lw; $('wash').checked=S.wash; $('washA').value=S.washA; $('fov').value=S.fov;
+  for(const k of KINDS){const r=V[k].rg; r.min=-S.fov; r.max=S.fov; r.step=0.5; r.value=S.P[sliceAxis[k]];}
+  isoTable();
+  $('dvhM').value=S.dvhM; $('dvhMax').value=S.dvhMax; $('dvhBox').checked=S.dvhBox; $('dvhLock').checked=!!S.dvhLock; $('islMax').value=S.islMax;
+  $('dxP').setAttribute('aria-pressed',S.dvhX==='pct'); $('dxG').setAttribute('aria-pressed',S.dvhX==='gy');
+  $('dyC').setAttribute('aria-pressed',S.dvhY==='cc'); $('dyP').setAttribute('aria-pressed',S.dvhY==='pct');
+}
+const num=(id,key,min,max,int)=>{const h=e=>{let x=parseFloat(e.target.value); if(!isFinite(x)) return; x=Math.min(max,Math.max(min,x)); if(int) x=Math.round(x); S[key]=x;
+  if(key==='n'){$('n').value=$('nR').value=x;} if(key==='step'){$('step').value=$('stepR').value=x;} if(key==='nch'){$('nch').value=$('nchR').value=x;} if(key==='rx') isoTable(); refresh();};
+  $(id).addEventListener('input',h); $(id).addEventListener('change',e=>{h(e);syncInputs();});};
+num('n','n',1,40,true); num('nR','n',1,40,true); num('step','step',0.5,20); num('stepR','step',0.5,20);
+num('sk','sk',100,80000); num('days','days',0,180); num('rx','rx',0.1,50); num('refx','refx',-100,100); num('refy','refy',-100,100); num('nch','nch',1,9,true); num('nchR','nch',1,9,true); num('chs','chs',2,40); num('tman','tman',0.1,3000); num('lw','lw',0.5,5);
+num('washA','washA',0,0.8);
+$('refOut').onclick=()=>{CH=chans(); S.refx=+(Math.max(...CH.map(c=>c[0]))+10).toFixed(1); S.refy=0; syncInputs(); refresh();};
+$('lay').addEventListener('change',e=>{S.lay=e.target.value;refresh();});
+$('wash').addEventListener('change',e=>{S.wash=e.target.checked;refresh();});
+$('fov').addEventListener('change',e=>{S.fov=+e.target.value; for(const a of 'xyz') S.P[a]=Math.max(-S.fov,Math.min(S.fov,S.P[a])); syncInputs(); refresh();});
+$('mRx').onclick=()=>{S.mode='rx';refresh();};
+$('mMan').onclick=()=>{if(S.mode!=='man'){S.tman=+(th*3600).toFixed(1); $('tman').value=S.tman;} S.mode='man';refresh();};
+$('presets').addEventListener('click',e=>{const p=e.target.dataset.p; if(!p) return; const [n,s]=p.split(',').map(Number); S.n=n; S.step=s; syncInputs(); refresh();});
+$('nl').addEventListener('change',e=>{setCount(+e.target.value); isoTable(); refresh();});
+$('pal').addEventListener('change',e=>{S.pal=e.target.value; recolor(); isoTable(); refresh();});
+$('addL').onclick=()=>{setCount(S.levels.length+1); isoTable(); refresh();};
+$('sortL').onclick=()=>{sortLv(); recolor(); isoTable(); refresh();};
+$('toO').onclick=()=>{S.P={x:0,y:0,z:0}; syncInputs(); refresh();};
+$('toRef').onclick=()=>{S.P={x:Math.max(-S.fov,Math.min(S.fov,S.refx)),y:Math.max(-S.fov,Math.min(S.fov,S.refy)),z:0}; syncInputs(); refresh();};
+const body=$('isoBody');
+body.addEventListener('input',e=>{const f=e.target.dataset.f, tr=e.target.closest('tr'); if(!f||!tr) return; const l=S.levels[+tr.dataset.i];
+  if(f==='on') l.on=e.target.checked;
+  else if(f==='color'){l.color=e.target.value; if(S.pal!=='custom'){S.pal='custom'; $('pal').value='custom';}}
+  else if(f==='pct'){const x=parseFloat(e.target.value); if(!(x>0)) return; l.pct=x; tr.querySelector('[data-f=gy]').value=(x/100*S.rx).toFixed(2);}
+  else if(f==='gy'){const x=parseFloat(e.target.value); if(!(x>0)) return; l.pct=+(x/S.rx*100).toFixed(1); tr.querySelector('[data-f=pct]').value=l.pct;}
+  refresh();});
+body.addEventListener('change',e=>{const f=e.target.dataset.f; if(f==='pct'||f==='gy'){sortLv(); if(S.pal!=='custom') recolor(); isoTable(); refresh();}});
+body.addEventListener('click',e=>{if(e.target.dataset.f!=='del') return; if(S.levels.length<=1) return; S.levels.splice(+e.target.closest('tr').dataset.i,1); recolor(); isoTable(); refresh();});
+
+for(const k of KINDS){
+  const v=V[k], [ua,va]=uvAxes[k], sa=sliceAxis[k];
+  v.rg.addEventListener('input',e=>{S.P[sa]=+e.target.value; refresh();});
+  const fig=v.cv.parentElement;
+  const at=e=>{const b=v.cv.getBoundingClientRect(), F=S.fov; const u=-F+(e.clientX-b.left)/b.width*2*F, w=F-(e.clientY-b.top)/b.height*2*F;
+    return [Math.max(-F,Math.min(F,u)),Math.max(-F,Math.min(F,w))];};
+  const hover=e=>{const [u,w]=at(e); const p={...S.P,[ua]:u,[va]:w}; const d=pointDose(p.x,p.y,p.z);
+    const txt='('+p.x.toFixed(1)+', '+p.y.toFixed(1)+', '+p.z.toFixed(1)+') mm';
+    v.ov.textContent=(d/100).toFixed(2)+' Gy · '+(d/(S.rx)).toFixed(1)+'%';
+    $('cur').innerHTML='<dt>Point</dt><dd>'+txt+'</dd><dt>Dose</dt><dd>'+(d/100).toFixed(3)+' Gy</dd><dt>Relative</dt><dd>'+(d/S.rx).toFixed(1)+'% Rx</dd>';};
+  let drag=false;
+  fig.addEventListener('pointerdown',e=>{drag=true; fig.setPointerCapture(e.pointerId); const [u,w]=at(e); S.P[ua]=u; S.P[va]=w; syncSl(); refresh();});
+  fig.addEventListener('pointermove',e=>{hover(e); if(drag){const [u,w]=at(e); S.P[ua]=u; S.P[va]=w; syncSl(); refresh();}});
+  fig.addEventListener('pointerup',()=>drag=false); fig.addEventListener('pointercancel',()=>drag=false);
+  fig.addEventListener('pointerleave',()=>{v.ov.textContent='';});
+}
+function syncSl(){for(const k of KINDS) V[k].rg.value=S.P[sliceAxis[k]];}
+const ro=new ResizeObserver(drawAll); KINDS.forEach(k=>ro.observe(V[k].cv));
+
+/* ---------- data charts ---------- */
+function chart(svg,series,xr,yr,xt,yt,xl,legend){
+  const W=svg.clientWidth,H=svg.clientHeight; if(!W) return;
+  const m={l:44,r:10,t:10,b:36}, sx=x=>m.l+(x-xr[0])/(xr[1]-xr[0])*(W-m.l-m.r), sy=y=>H-m.b-(y-yr[0])/(yr[1]-yr[0])*(H-m.t-m.b);
+  const narrow=W<300; let o='';
+  for(const y of yt) o+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+sy(y)+'" y2="'+sy(y)+'" stroke="currentColor" stroke-opacity=".12"/><text x="'+(m.l-6)+'" y="'+(sy(y)+4)+'" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">'+y+'</text>';
+  for(const x of xt) if(!narrow||xt.indexOf(x)%2===0) o+='<text x="'+sx(x)+'" y="'+(H-m.b+16)+'" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">'+x+'</text>';
+  o+='<text x="'+(W-m.r)+'" y="'+(H-4)+'" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">'+xl+'</text>';
+  for(const s of series) o+='<polyline fill="none" stroke="'+s.c+'" stroke-width="2" points="'+s.p.map(q=>sx(q[0]).toFixed(1)+','+sy(q[1]).toFixed(1)).join(' ')+'"/>';
+  if(legend) series.forEach((s,i)=>{const y=H-m.b-10-(series.length-1-i)*17, x=sx((xr[0]+xr[1])/2)-30; o+='<line x1="'+x+'" x2="'+(x+18)+'" y1="'+(y-4)+'" y2="'+(y-4)+'" stroke="'+s.c+'" stroke-width="2"/><text x="'+(x+24)+'" y="'+y+'" font-size="12" fill="currentColor">'+s.n+'</text>';});
+  svg.innerHTML=o;
+}
+const CR=['#0a6c76','#3d9cc9','#7b6fd0','#c75a9a','#d98a2b'];
+function charts(){
+  chart($('cg'),[{c:'var(--acc)',p:G_R.map((r,i)=>[r,G_V[i]])}],[0,20],[0.65,1.05],[0,5,10,15,20],[0.7,0.8,0.9,1],'r (cm)');
+  const rr=[0.5,1,2,5,10];
+  chart($('cf'),rr.map((r,i)=>({c:CR[i],n:r+' cm',p:Array.from({length:181},(_,t)=>[t,Fan(r,t)])})),[0,180],[0.55,1.02],[0,30,60,90,120,150,180],[0.6,0.7,0.8,0.9,1],'θ (deg)',true);
+}
+const ro2=new ResizeObserver(charts); ro2.observe($('cg')); ro2.observe($('cf'));
+
+/* ---------- DVH ---------- */
+// DV = current distribution; DV.ref = frozen reference for comparing geometries
+const DV={key:'',d:null,N:0,dv:0,h:[1,1,1],box:null,bins:null,hx:null,t:0,ref:null};
+function boxMM(){
+  if(S.dvhLock&&S.dvhLockBox) return S.dvhLockBox;
+  const m=Math.max(1,S.dvhM), xs=CH.map(c=>c[0]), ys=CH.map(c=>c[1]), hz=L*5;
+  return {x0:Math.min(...xs)-m,x1:Math.max(...xs)+m,y0:Math.min(...ys)-m,y1:Math.max(...ys)+m,z0:zs[0]*10-hz-m,z1:zs[zs.length-1]*10+hz+m};
+}
+// dose at voxel centres of box b (mm), ~target voxels; returns sorted doses (cGy) and the max dose on the box boundary
+function voxels(b,target){
+  const lx=b.x1-b.x0, ly=b.y1-b.y0, lz=b.z1-b.z0;
+  const h=Math.max(0.4,Math.cbrt(lx*ly*lz/target));
+  const nx=Math.max(2,Math.round(lx/h)), ny=Math.max(2,Math.round(ly/h)), nz=Math.max(2,Math.round(lz/h));
+  const dx=lx/nx, dy=ly/ny, dz=lz/nz, out=new Float32Array(nx*ny*nz);
+  const ch=CH.map(c=>[c[0]/10,c[1]/10]), nc=ch.length, rho=new Float64Array(nc), nzs=zs.length, rl=0.085;
+  let N=0, bmax=0;
+  for(let iy=0;iy<ny;iy++){const yc=(b.y0+(iy+.5)*dy)/10;
+    for(let ix=0;ix<nx;ix++){const xc=(b.x0+(ix+.5)*dx)/10, side=iy===0||iy===ny-1||ix===0||ix===nx-1; let lumen=false;
+      for(let c=0;c<nc;c++){rho[c]=Math.hypot(xc-ch[c][0],yc-ch[c][1]); if(rho[c]<rl) lumen=true;}
+      if(lumen) continue;
+      for(let iz=0;iz<nz;iz++){const zc=(b.z0+(iz+.5)*dz)/10; let s=0;
+        for(let c=0;c<nc;c++){const r=rho[c]; for(let q=0;q<nzs;q++) s+=kq(r,zc-zs[q]);}
+        s*=cK; out[N++]=s; if((side||iz===0||iz===nz-1)&&s>bmax) bmax=s;}}}
+  return {d:out.slice(0,N).sort(),N,dv:dx*dy*dz/1000,h:[dx,dy,dz],bmax};
+}
+function dvhCompute(){
+  const b=boxMM(), r=voxels(b,110000);
+  Object.assign(DV,{d:r.d,N:r.N,dv:r.dv,h:r.h,box:b,geo:geoLabel()});
+}
+const geoLabel=()=>S.nch+' channel'+(S.nch>1?'s ('+S.lay+', '+S.chs+' mm)':'')+' × '+S.n+' dwell'+(S.n>1?'s @ '+S.step+' mm':'');
+const NB=300, DG=3; // differential uses 100 bins (3 cumulative bins each) to damp voxel-lattice aliasing
+function binO(o){
+  if(!o||!o.d) return;
+  const Dm=S.dvhMax/100*S.rx*100, bw=Dm/NB, hist=new Float64Array(NB); let over=0;
+  for(const v of o.d){const i=Math.floor(v/bw); if(i>=NB) over++; else hist[i]++;}
+  const cum=new Float64Array(NB+1); cum[NB]=over; for(let i=NB-1;i>=0;i--) cum[i]=cum[i+1]+hist[i];
+  o.bins={hist,cum,bw,Dm};
+}
+const dvhBin=()=>{binO(DV); binO(DV.ref);};
+function schedDVH(){
+  const key=JSON.stringify([S.n,S.step,S.nch,S.lay,S.chs,S.sk,S.days,S.mode,S.rx,S.refx,S.refy,S.tman,boxMM()]);
+  if(key===DV.key) return; DV.key=key; clearTimeout(DV.t);
+  $('dvhq').textContent='Calculating…';
+  DV.t=setTimeout(()=>{dvhCompute(); dvhBin(); dvhRender(); $('dvhq').textContent='Hover over either chart to read dose and volume.';},40);
+}
+function nice(max,n){const raw=max/n, p=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p, st=(f<1.5?1:f<3?2:f<7?5:10)*p, t=[];
+  for(let v=0;v<=max*1.0001;v+=st) t.push(+v.toPrecision(6)); return t;}
+const xu=c=>S.dvhX==='pct'?c/S.rx:c/100;            // cGy -> axis units
+const xinv=x=>S.dvhX==='pct'?x*S.rx:x*100;
+const vu=(o,n)=>S.dvhY==='cc'?n*o.dv:n/o.N*100;     // voxel count -> volume units
+const XL=()=>S.dvhX==='pct'?'dose (% Rx)':'dose (Gy)';
+const VL=()=>S.dvhY==='cc'?'cc':'%';
+const DU=()=>S.dvhX==='pct'?'% Rx':'Gy';
+function vAt(o,t){const d=o.d; let lo=0,hi=o.N; while(lo<hi){const m=(lo+hi)>>1; if(d[m]<t) lo=m+1; else hi=m;} return o.N-lo;}
+function diffAt(o,c){const B=o.bins, i=Math.min(NB-DG,Math.max(0,Math.floor(c/(DG*B.bw))*DG)); let n=0; for(let k=0;k<DG;k++) n+=B.hist[i+k]; return vu(o,n)/xu(DG*B.bw);}
+function curves(o){
+  const B=o.bins, cum=[], dif=[]; let dmax=0;
+  for(let i=0;i<=NB;i++) cum.push([xu(i*B.bw),vu(o,B.cum[i])]);
+  for(let i=0;i<NB;i+=DG){let n=0; for(let k=0;k<DG;k++) n+=B.hist[i+k]; const y=vu(o,n)/xu(DG*B.bw); dmax=Math.max(dmax,y); dif.push([xu(i*B.bw),y],[xu((i+DG)*B.bw),y]);}
+  return {cum,dif,dmax,vmax:vu(o,o.N)};
+}
+const RC='#c0567c';
+function plot(svg,series,ymax,yl,hy){
+  const W=svg.clientWidth,H=svg.clientHeight; if(!W||!DV.bins) return;
+  const xmax=xu(DV.bins.Dm), m={l:48,r:12,t:22,b:36}, pw=W-m.l-m.r, ph=H-m.t-m.b;
+  const sx=x=>m.l+Math.min(x,xmax)/xmax*pw, sy=y=>m.t+ph-(ymax>0?Math.min(y,ymax)/ymax:0)*ph;
+  svg._m={m,pw,xmax};
+  let o='';
+  for(const y of nice(ymax||1,4)) o+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+sy(y)+'" y2="'+sy(y)+'" stroke="currentColor" stroke-opacity=".12"/><text x="'+(m.l-6)+'" y="'+(sy(y)+4)+'" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">'+y+'</text>';
+  for(const x of nice(xmax,W<360?3:W<520?5:7)) o+='<line x1="'+sx(x)+'" x2="'+sx(x)+'" y1="'+(m.t+ph)+'" y2="'+(m.t+ph+4)+'" stroke="currentColor" stroke-opacity=".4"/><text x="'+sx(x)+'" y="'+(H-m.b+17)+'" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">'+x+'</text>';
+  o+='<text x="'+(W-m.r)+'" y="'+(H-3)+'" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">'+XL()+'</text>';
+  o+='<text x="'+m.l+'" y="13" font-size="12" fill="currentColor" opacity=".7">'+yl+'</text>';
+  for(const l of S.levels) if(l.on&&l.pct<=S.dvhMax){const x=sx(xu(l.pct/100*S.rx*100)); o+='<line x1="'+x+'" x2="'+x+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="'+l.color+'" stroke-width="1.5" stroke-dasharray="3 3" opacity=".9"/>';}
+  for(const sr of series){const P=sr.pts.map(q=>sx(q[0]).toFixed(1)+','+sy(q[1]).toFixed(1)).join(' ');
+    if(sr.fill) o+='<polygon points="'+sx(0)+','+sy(0)+' '+P+' '+sx(sr.pts[sr.pts.length-1][0]).toFixed(1)+','+sy(0)+'" fill="var(--acc)" fill-opacity=".14"/>';
+    o+='<polyline points="'+P+'" fill="none" stroke="'+sr.c+'" stroke-width="2" stroke-linejoin="round"'+(sr.dash?' stroke-dasharray="6 4"':'')+'/>';}
+  if(DV.hx!=null&&xu(DV.hx)<=xmax){const x=sx(xu(DV.hx)); o+='<line x1="'+x+'" x2="'+x+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="currentColor" stroke-opacity=".6"/>';
+    for(const sr of series) o+='<circle cx="'+x+'" cy="'+sy(hy(sr.o,DV.hx))+'" r="4" fill="'+sr.c+'" stroke="var(--bg)" stroke-width="1.5"/>';}
+  o+='<line x1="'+m.l+'" x2="'+m.l+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="currentColor" stroke-opacity=".4"/><line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+(m.t+ph)+'" y2="'+(m.t+ph)+'" stroke="currentColor" stroke-opacity=".4"/>';
+  svg.innerHTML=o;
+}
+function metrics(o){
+  const d=o.d, N=o.N, rx=S.rx*100, Dp=p=>d[Math.min(N-1,Math.floor((1-p)*N))], v=t=>vAt(o,t)*o.dv;
+  return {Volume:N*o.dv, V100:v(rx), V150:v(1.5*rx), V200:v(2*rx), D90:Dp(.9), D50:Dp(.5), Dmin:d[0], DHI:vAt(o,rx)?1-vAt(o,1.5*rx)/vAt(o,rx):NaN};
+}
+function dvhRender(){
+  if(!DV.bins) return;
+  const R=DV.ref&&DV.ref.bins?DV.ref:null, C=curves(DV), Q=R?curves(R):null;
+  const cs=[{pts:C.cum,c:'var(--acc)',fill:true,o:DV}], ds=[{pts:C.dif,c:'var(--acc)',fill:true,o:DV}];
+  if(Q){cs.push({pts:Q.cum,c:RC,dash:true,o:R}); ds.push({pts:Q.dif,c:RC,dash:true,o:R});}
+  plot($('cdvh'),cs,Math.max(C.vmax,Q?Q.vmax:0),'volume ('+VL()+')',(o,c)=>vu(o,vAt(o,c)));
+  plot($('ddvh'),ds,Math.max(C.dmax,Q?Q.dmax:0)*1.08,VL()+' per '+DU(),diffAt);
+  const a=metrics(DV), r=R?metrics(R):null, rx=S.rx*100, N=DV.N;
+  const sg=x=>(x>=0?'+':'−')+Math.abs(x);
+  const cc=k=>a[k].toFixed(2)+' cc<span>'+(a[k]/a.Volume*100).toFixed(1)+'%</span>'+(r?'<small>ref '+r[k].toFixed(2)+' cc ('+sg(+(a[k]-r[k]).toFixed(2))+')</small>':'');
+  const gy=k=>(a[k]/100).toFixed(2)+' Gy<span>'+(a[k]/rx*100).toFixed(1)+'%</span>'+(r?'<small>ref '+(r[k]/100).toFixed(2)+' Gy ('+sg(+((a[k]-r[k])/100).toFixed(2))+')</small>':'');
+  const M=[['Volume',a.Volume.toFixed(2)+' cc'+(r?'<small>ref '+r.Volume.toFixed(2)+' cc</small>':'')],['V100',cc('V100')],['V150',cc('V150')],['V200',cc('V200')],['D90',gy('D90')],['D50',gy('D50')],['D100 (minimum)',gy('Dmin')],['DHI',(isFinite(a.DHI)?a.DHI.toFixed(3):'–')+(r&&isFinite(r.DHI)?'<small>ref '+r.DHI.toFixed(3)+'</small>':'')]];
+  $('met').innerHTML=M.map(x=>'<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>').join('');
+  $('dvhLeg').innerHTML='<span class="lk"></span>Current: '+DV.geo+(R?'<br><span class="lk r"></span>Reference: '+R.geo+(JSON.stringify(R.box)!==JSON.stringify(DV.box)?' <b>(different box; lock the box for a fair comparison)</b>':''):'');
+  const b=DV.box;
+  $('dvhNote').textContent=(S.dvhLock?'Locked box':'Box around the implant plus a '+Math.max(1,S.dvhM)+' mm margin')+': x '+b.x0.toFixed(1)+' to '+b.x1.toFixed(1)+', y '+b.y0.toFixed(1)+' to '+b.y1.toFixed(1)+', z '+b.z0.toFixed(1)+' to '+b.z1.toFixed(1)+' mm. '+N.toLocaleString()+' voxels of '+DV.h.map(v=>v.toFixed(2)).join(' × ')+' mm; catheter lumens (r 0.85 mm) excluded. Doses above the axis limit stay in the cumulative curve. DHI = 1 − V150/V100.';
+}
+for(const id of ['cdvh','ddvh']){
+  const svg=$(id), fig=svg.parentElement;
+  const mv=e=>{if(!svg._m||!DV.bins) return; const rc=svg.getBoundingClientRect(), M=svg._m;
+    const x=Math.max(0,Math.min(M.xmax,(e.clientX-rc.left-M.m.l)/M.pw*M.xmax)); DV.hx=xinv(x); dvhRender();
+    const c=DV.hx, n=vAt(DV,c), R=DV.ref&&DV.ref.bins?DV.ref:null;
+    $('dvhq').innerHTML='At <b>'+(c/100).toFixed(2)+' Gy</b> ('+(c/S.rx).toFixed(1)+'% Rx): <b>'+(n*DV.dv).toFixed(2)+' cc</b> ('+(n/DV.N*100).toFixed(1)+'%) receives at least this dose'+(R?'; reference '+(vAt(R,c)*R.dv).toFixed(2)+' cc':'')+'. Differential '+diffAt(DV,c).toFixed(3)+' '+VL()+' per '+DU()+'.';};
+  fig.addEventListener('pointermove',mv); fig.addEventListener('pointerdown',mv);
+  fig.addEventListener('pointerleave',()=>{DV.hx=null; dvhRender();});
+}
+$('dvhM').addEventListener('change',e=>{const x=parseFloat(e.target.value); if(isFinite(x)) S.dvhM=Math.max(1,Math.min(30,x)); syncInputs(); refresh();});
+$('dvhMax').addEventListener('change',e=>{S.dvhMax=+e.target.value; dvhBin(); dvhRender(); save();});
+$('dvhBox').addEventListener('change',e=>{S.dvhBox=e.target.checked; drawAll(); save();});
+$('dvhLock').addEventListener('change',e=>{S.dvhLock=false; S.dvhLockBox=e.target.checked?boxMM():null; S.dvhLock=e.target.checked; refresh();});
+$('refSet').onclick=()=>{if(!DV.d) return;
+  if(!S.dvhLock){S.dvhLockBox=DV.box; S.dvhLock=true; $('dvhLock').checked=true;}
+  DV.ref={d:DV.d,N:DV.N,dv:DV.dv,box:DV.box,geo:DV.geo,isl:IS.cnt?{cnt:IS.cnt,lo:IS.lo,hi:IS.hi,act:IS.act,geo:IS.geo}:null}; binO(DV.ref); dvhRender(); islRender(); refresh();};
+$('refClr').onclick=()=>{DV.ref=null; dvhRender(); islRender();};
+const unit=(id,k,v)=>$(id).onclick=()=>{S[k]=v; syncInputs(); dvhRender(); save();};
+unit('dxP','dvhX','pct'); unit('dxG','dvhX','gy'); unit('dyC','dvhY','cc'); unit('dyP','dvhY','pct');
+const ro3=new ResizeObserver(()=>dvhRender()); ro3.observe($('cdvh')); ro3.observe($('ddvh'));
+
+/* ---------- isodose bubbles ---------- */
+// Number of separate (6-connected) volumes enclosed by the isodose surface at each level, found for every
+// level at once with a merge tree: voxels are added from the highest dose down, and union-find tracks how
+// many separate bubbles exist after each 1% step.
+const IS={key:'',cnt:null,lo:100,hi:300,box:null,h:null,n3:null,margin:0,t:0,hx:null,act:1};
+function implantBox(m){const xs=CH.map(c=>c[0]), ys=CH.map(c=>c[1]), hz=L*5;
+  return {x0:Math.min(...xs)-m,x1:Math.max(...xs)+m,y0:Math.min(...ys)-m,y1:Math.max(...ys)+m,z0:zs[0]*10-hz-m,z1:zs[zs.length-1]*10+hz+m};}
+// full dose grid (cGy) over box b, index (iz*ny+iy)*nx+ix, plus the highest dose on the box boundary
+function doseGrid(b,target){
+  const lx=b.x1-b.x0, ly=b.y1-b.y0, lz=b.z1-b.z0, h=Math.max(0.35,Math.cbrt(lx*ly*lz/target));
+  const nx=Math.max(3,Math.round(lx/h)), ny=Math.max(3,Math.round(ly/h)), nz=Math.max(3,Math.round(lz/h));
+  const dx=lx/nx, dy=ly/ny, dz=lz/nz, D=new Float32Array(nx*ny*nz);
+  const ch=CH.map(c=>[c[0]/10,c[1]/10]), nc=ch.length, rho=new Float64Array(nc), nzs=zs.length, sl=nx*ny;
+  let bmax=0;
+  for(let iy=0;iy<ny;iy++){const yc=(b.y0+(iy+.5)*dy)/10;
+    for(let ix=0;ix<nx;ix++){const xc=(b.x0+(ix+.5)*dx)/10, side=iy===0||iy===ny-1||ix===0||ix===nx-1;
+      for(let c=0;c<nc;c++) rho[c]=Math.hypot(xc-ch[c][0],yc-ch[c][1]);
+      for(let iz=0;iz<nz;iz++){const zc=(b.z0+(iz+.5)*dz)/10; let s=0;
+        for(let c=0;c<nc;c++){const r=rho[c]; for(let q=0;q<nzs;q++) s+=kq(r,zc-zs[q]);}
+        s*=cK; D[iz*sl+iy*nx+ix]=s; if((side||iz===0||iz===nz-1)&&s>bmax) bmax=s;}}}
+  return {D,nx,ny,nz,h:[dx,dy,dz],bmax};
+}
+function islCompute(){
+  const rx=S.rx*100, lo=100, hi=S.islMax, nb=hi-lo+1;
+  // grow the box on a coarse grid until the 100% surface is fully inside, then compute the fine grid
+  let m=6, g;
+  for(let it=0;it<10;it++){g=doseGrid(implantBox(m),25000); if(g.bmax<rx||m>=150) break; m=Math.min(150,m*1.4);}
+  const box=implantBox(m); g=doseGrid(box,380000);
+  const {D,nx,ny,nz}=g, V=D.length, sl=nx*ny;
+  // counting sort of voxels >= 100% into 1% bins (everything >= hi shares the top bin)
+  const bin=new Int32Array(V), cnt=new Int32Array(nb+1);
+  for(let v=0;v<V;v++){const p=D[v]/rx*100; if(p<lo){bin[v]=-1;continue;} const k=Math.min(nb-1,Math.floor(p)-lo); bin[v]=k; cnt[k+1]++;}
+  for(let k=0;k<nb;k++) cnt[k+1]+=cnt[k];
+  const ord=new Int32Array(cnt[nb]), pos=cnt.slice();
+  for(let v=0;v<V;v++) if(bin[v]>=0) ord[pos[bin[v]]++]=v;
+  const par=new Int32Array(V).fill(-1), sz=new Int32Array(V), out=new Int32Array(nb), dv=g.h[0]*g.h[1]*g.h[2]/1000, snap={};
+  const find=x=>{while(par[x]!==x){par[x]=par[par[x]];x=par[x];}return x;};
+  let comps=0;
+  for(let k=nb-1;k>=0;k--){
+    for(let j=cnt[k];j<cnt[k+1];j++){
+      const v=ord[j], ix=v%nx, iy=((v/nx)|0)%ny, iz=(v/sl)|0;
+      par[v]=v; sz[v]=1; comps++;
+      const nbh=[ix>0?v-1:-1, ix<nx-1?v+1:-1, iy>0?v-nx:-1, iy<ny-1?v+nx:-1, iz>0?v-sl:-1, iz<nz-1?v+sl:-1];
+      for(const u of nbh){ if(u<0||par[u]<0) continue; const a=find(u), b=find(v); if(a!==b){par[a]=b; sz[b]+=sz[a]; comps--;} }
+    }
+    out[k]=comps;
+    if(ISL_LV.includes(lo+k)){const vols=[]; for(let j=cnt[k];j<ord.length;j++){const v=ord[j]; if(par[v]===v) vols.push(sz[v]*dv);} snap[lo+k]=vols.sort((a,b)=>a-b);}
+  }
+  Object.assign(IS,{cnt:out,snap,lo,hi,box,h:g.h,n3:[nx,ny,nz],margin:m,act:S.n*S.nch,geo:geoLabel()});
+}
+function schedIsl(){
+  const key=JSON.stringify([S.n,S.step,S.nch,S.lay,S.chs,S.sk,S.days,S.mode,S.rx,S.refx,S.refy,S.tman,S.islMax]);
+  if(key===IS.key) return; IS.key=key; clearTimeout(IS.t);
+  $('islq').textContent='Calculating…';
+  IS.t=setTimeout(()=>{islCompute(); islRender(); $('islq').textContent='Hover over the chart to read the bubble count at any level.';},150);
+}
+const ISL_LV=[100,150,200,250,300];
+function dstat(v){const n=v.length; if(!n) return null; const sum=v.reduce((a,b)=>a+b,0), mean=sum/n;
+  const sd=n>1?Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/(n-1)):NaN, q=p=>{const i=(n-1)*p, a=Math.floor(i); return v[a]+(v[Math.min(n-1,a+1)]-v[a])*(i-a);};
+  return {n,sum,mean,sd,cv:n>1?sd/mean*100:NaN,med:q(.5),q1:q(.25),q3:q(.75),min:v[0],max:v[n-1]};}
+const STAT_ROWS=[['N (bubbles)','n',0],['Total volume (cc)','sum',3],['Mean (cc)','mean',3],['SD (cc)','sd',3],['CV (%)','cv',1],['Median (cc)','med',3],['Q1 (cc)','q1',3],['Q3 (cc)','q3',3],['Min (cc)','min',3],['Max (cc)','max',3]];
+function islStats(){
+  const st=ISL_LV.map(L=>dstat(IS.snap[L]||[]));
+  $('islsH').innerHTML='<th>Statistic</th>'+ISL_LV.map(L=>'<th>'+L+'%<br><span class="small">'+(L/100*S.rx).toFixed(1)+' Gy</span></th>').join('');
+  $('islsB').innerHTML=STAT_ROWS.map(r=>'<tr><td>'+r[0]+'</td>'+st.map(x=>'<td>'+(x&&isFinite(x[r[1]])?x[r[1]].toFixed(r[2]):'–')+'</td>').join('')+'</tr>').join('');
+  return st;
+}
+const islAt=(o,p)=>o.cnt[Math.max(0,Math.min(o.cnt.length-1,Math.floor(p)-o.lo))];
+function transitions(o){const t=[]; let s=o.lo;
+  for(let k=1;k<=o.cnt.length;k++) if(k===o.cnt.length||o.cnt[k]!==o.cnt[k-1]){t.push([s,o.lo+k-1,o.cnt[k-1]]); s=o.lo+k;} return t;}
+function islRender(){
+  if(!IS.cnt) return;
+  const svg=$('islc'), W=svg.clientWidth, H=svg.clientHeight, R=DV.ref&&DV.ref.isl&&DV.ref.isl.hi===IS.hi?DV.ref.isl:null;
+  const N=IS.act, ymax=Math.max(N,...IS.cnt,R?Math.max(R.act,...R.cnt):0)+1, x0=IS.lo, x1=IS.hi;
+  if(W){
+    const m={l:40,r:14,t:22,b:36}, pw=W-m.l-m.r, ph=H-m.t-m.b, sx=x=>m.l+(x-x0)/(x1+1-x0)*pw, sy=y=>m.t+ph-y/ymax*ph;
+    svg._m={m,pw,x0,x1};
+    let o='';
+    const yst=Math.max(1,Math.ceil(ymax/8));
+    for(let y=0;y<=ymax;y+=yst) o+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+sy(y)+'" y2="'+sy(y)+'" stroke="currentColor" stroke-opacity=".12"/><text x="'+(m.l-6)+'" y="'+(sy(y)+4)+'" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">'+y+'</text>';
+    for(const x of nice(x1-x0,W<360?4:6).map(v=>v+x0)) if(x<=x1) o+='<text x="'+sx(x)+'" y="'+(H-m.b+17)+'" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">'+x+'</text>';
+    o+='<text x="'+(W-m.r)+'" y="'+(H-3)+'" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">isodose (% Rx)</text><text x="'+m.l+'" y="13" font-size="12" fill="currentColor" opacity=".7">number of separate isodose volumes</text>';
+    for(const l of S.levels) if(l.on&&l.pct>=x0&&l.pct<=x1){const x=sx(l.pct); o+='<line x1="'+x+'" x2="'+x+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="'+l.color+'" stroke-width="1.5" stroke-dasharray="3 3" opacity=".9"/>';}
+    o+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+sy(N)+'" y2="'+sy(N)+'" stroke="var(--ink)" stroke-opacity=".55" stroke-dasharray="8 4"/><text x="'+(W-m.r-4)+'" y="'+(sy(N)-5)+'" text-anchor="end" font-size="12" fill="currentColor">'+N+' active dwell'+(N>1?'s':'')+'</text>';
+    const path=o2=>{let P=''; o2.cnt.forEach((c,k)=>{const xa=sx(o2.lo+k), xb=sx(o2.lo+k+1), y=sy(c); P+=(k?' L':'M')+xa.toFixed(1)+' '+y.toFixed(1)+' L'+xb.toFixed(1)+' '+y.toFixed(1);}); return P;};
+    if(R) o+='<path d="'+path(R)+'" fill="none" stroke="'+RC+'" stroke-width="2" stroke-dasharray="6 4"/>';
+    o+='<path d="'+path(IS)+'" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>';
+    if(IS.hx!=null){const x=sx(IS.hx+.5); o+='<line x1="'+x+'" x2="'+x+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="currentColor" stroke-opacity=".6"/><circle cx="'+x+'" cy="'+sy(islAt(IS,IS.hx))+'" r="4" fill="var(--acc)" stroke="var(--bg)" stroke-width="1.5"/>';}
+    o+='<line x1="'+m.l+'" x2="'+m.l+'" y1="'+m.t+'" y2="'+(m.t+ph)+'" stroke="currentColor" stroke-opacity=".4"/><line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+(m.t+ph)+'" y2="'+(m.t+ph)+'" stroke="currentColor" stroke-opacity=".4"/>';
+    svg.innerHTML=o;
+  }
+  const reach=IS.cnt.findIndex(c=>c>=N), mx=Math.max(...IS.cnt);
+  const M=[['Active dwell positions',String(N)],['Bubbles at '+IS.lo+'%',String(IS.cnt[0])],['Bubbles at '+IS.hi+'%',String(IS.cnt[IS.cnt.length-1])],['Reaches '+N+' bubbles',reach>=0?'at '+(IS.lo+reach)+'%':'not by '+IS.hi+'%']];
+  if(R){const rr=R.cnt.findIndex(c=>c>=R.act); M.push(['Reference reaches '+R.act,rr>=0?'at '+(R.lo+rr)+'%':'not by '+R.hi+'%']);}
+  $('islm').innerHTML=M.map(x=>'<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>').join('');
+  islStats();
+  $('islb').innerHTML=transitions(IS).map(t=>'<tr><td>'+t[0]+(t[1]>t[0]?'–'+t[1]:'')+(t[1]===IS.hi?'%+':'%')+'</td><td>'+t[2]+'</td></tr>').join('');
+  $('islLeg').innerHTML='<span class="lk"></span>Current: '+IS.geo+(R?'<br><span class="lk r"></span>Reference: '+R.geo:'')+(mx>N?'<br><b>More bubbles than dwells at some level; this usually means the grid is too coarse there.</b>':'');
+  const b=IS.box;
+  $('islNote').textContent='Box: implant plus '+IS.margin.toFixed(0)+' mm, sized so the 100% surface lies inside (x '+b.x0.toFixed(0)+' to '+b.x1.toFixed(0)+', y '+b.y0.toFixed(0)+' to '+b.y1.toFixed(0)+', z '+b.z0.toFixed(0)+' to '+b.z1.toFixed(0)+' mm); '+IS.n3.reduce((a,c)=>a*c,1).toLocaleString()+' voxels of '+IS.h.map(v=>v.toFixed(2)).join(' × ')+' mm, face-connected, 1% steps. Bubbles that pinch off closer together than about one voxel are not resolved.';
+}
+{
+  const svg=$('islc'), fig=svg.parentElement;
+  const mv=e=>{if(!svg._m||!IS.cnt) return; const rc=svg.getBoundingClientRect(), M=svg._m;
+    const x=Math.floor(Math.max(M.x0,Math.min(M.x1,M.x0+(e.clientX-rc.left-M.m.l)/M.pw*(M.x1+1-M.x0)))); IS.hx=x; islRender();
+    const c=islAt(IS,x), R=DV.ref&&DV.ref.isl&&DV.ref.isl.hi===IS.hi?DV.ref.isl:null;
+    $('islq').innerHTML='At the <b>'+x+'%</b> isodose ('+(x/100*S.rx).toFixed(2)+' Gy): <b>'+c+'</b> separate volume'+(c===1?'':'s')+(R?'; reference '+islAt(R,x):'')+'.';};
+  fig.addEventListener('pointermove',mv); fig.addEventListener('pointerdown',mv);
+  fig.addEventListener('pointerleave',()=>{IS.hx=null; islRender();});
+  $('islMax').addEventListener('change',e=>{S.islMax=+e.target.value; save(); schedIsl();});
+  $('islCopy').onclick=async()=>{if(!IS.snap) return; const st=islStats();
+    const rows=[['statistic',...ISL_LV.map(L=>L+'%')],['dose_Gy',...ISL_LV.map(L=>(L/100*S.rx).toFixed(3))],...STAT_ROWS.map(r=>[r[0],...st.map(x=>x&&isFinite(x[r[1]])?x[r[1]].toFixed(4):'')])];
+    rows.push([],['level_pct','bubble','volume_cc']); for(const L of ISL_LV) (IS.snap[L]||[]).slice().reverse().forEach((v,i)=>rows.push([L,i+1,v.toFixed(4)]));
+    try{await navigator.clipboard.writeText(rows.map(r=>r.join(',')).join('\n')); $('islCopy').textContent='Copied';}catch(e){$('islCopy').textContent='Copy blocked by browser';}
+    setTimeout(()=>{$('islCopy').textContent='Copy as CSV';},1600);};
+  new ResizeObserver(()=>islRender()).observe(svg);
+}
+
+syncInputs(); compute(); drawAll(); updateText(); charts(); schedDVH(); schedIsl();
+}
+</script>
+</body>
+</html>
